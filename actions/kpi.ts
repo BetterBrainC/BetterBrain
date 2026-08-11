@@ -175,7 +175,15 @@ export async function savePatientKpi(input: {
     function_checklist: input.functionChecklist as never,
     answers: answers as never,
   });
-  if (error) return { error: error.message };
+  if (error) {
+    // 42501 here means RLS refused the row: the author is not assigned to this
+    // recipient. The raw Postgres text is English and tells the therapist nothing
+    // about what to do (client 11 ส.ค. 2569 — they lost a whole KPI entry to it).
+    if (error.code === "42501") {
+      return { error: "บันทึกไม่ได้ — บัญชีนี้ไม่ได้รับมอบหมายผู้รับบริการรายนี้แล้ว แจ้ง Admin เพื่อมอบหมายเคสอีกครั้ง" };
+    }
+    return { error: error.message };
+  }
   revalidatePath("/app/measurement");
   return { ok: true };
 }
