@@ -159,6 +159,8 @@ export async function saveReport(input: {
       : await supabase.from("reports").insert(row);
     if (error) return { error: error.message };
   }
+  if (input.reportType === "summary") await keepAccessWhileStillInTreatment(s.patient_id);
+
   await writeAudit({
     action: "create",
     entity: "report",
@@ -169,6 +171,46 @@ export async function saveReport(input: {
   revalidatePath(`/app/session/${input.sessionId}`);
   revalidatePath("/staff/reports");
   return { ok: true };
+}
+
+/**
+ * Filing a Summary trips the DB's access-revoke, which drops EVERY
+ * patient_assignments row for the recipient. That is right at discharge and wrong
+ * while another course is still running: the therapist booked on the live course
+ * loses the recipient behind their own visits — name, address and map pin all
+ * vanish from the case page (client 11 ส.ค. 2569).
+ *
+ * Migration 0020 narrows the trigger. This re-grant keeps the app correct on
+ * databases where that migration has not been applied yet, and costs nothing once
+ * it has (the rows it would restore are still there). Service-role by necessity:
+ * the employee who just lost access cannot grant it back.
+ */
+async function keepAccessWhileStillInTreatment(patientId: string): Promise<void> {
+  const admin = createAdminClient();
+  const { data: live } = await admin
+    .from("courses")
+    .select("id")
+    .eq("patient_id", patientId)
+    .in("status", ["on_process", "hold"]);
+  const courseIds = (Array.isArray(live) ? live : []).map((c) => (c as { id: string }).id);
+  if (courseIds.length === 0) return; // recipient is finished — the revoke was right
+
+  const { data: booked } = await admin
+    .from("schedule_sessions")
+    .select("employee_id")
+    .eq("patient_id", patientId)
+    .in("course_id", courseIds);
+  const employeeIds = [
+    ...new Set((Array.isArray(booked) ? booked : []).map((s) => (s as { employee_id: string | null }).employee_id)),
+  ].filter((id): id is string => !!id);
+  if (employeeIds.length === 0) return;
+
+  await admin
+    .from("patient_assignments")
+    .upsert(
+      employeeIds.map((employee_id) => ({ employee_id, patient_id: patientId })),
+      { onConflict: "employee_id,patient_id" },
+    );
 }
 
 /**
