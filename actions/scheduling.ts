@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createNotification } from "@/lib/notifications/create";
 import { getCurrentUser } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit/log";
+import { SESSION_DELETE_SELECT, type SessionDeleteRow } from "@/lib/schedule/session-columns";
 
 export interface ActionResult {
   ok?: boolean;
@@ -45,32 +46,43 @@ export async function deleteSession(sessionId: string): Promise<ActionResult> {
   if (!guard.ok) return { error: guard.error };
   const supabase = await createClient();
 
-  const { data: row } = await supabase
+  const { data: row, error: readErr } = await supabase
     .from("schedule_sessions")
-    .select("id, status, patient_id, employee_id, session_date, slot")
+    .select(SESSION_DELETE_SELECT)
     .eq("id", sessionId)
     .maybeSingle();
-  const session = row as {
-    id: string; status: string | null; patient_id: string | null;
-    employee_id: string | null; session_date: string | null; slot: string | null;
-  } | null;
+  // Surface a rejected query as itself: masking it as "not found" is what hid the
+  // bad column names on 20 ส.ค. 2569.
+  if (readErr) return { error: `อ่านคิวนัดไม่สำเร็จ: ${readErr.message}` };
+  const session = row as SessionDeleteRow | null;
   if (!session) return { error: "ไม่พบคิวนัดนี้" };
   if (session.status === "completed") return { error: "เคสนี้จบแล้ว ลบไม่ได้ — ใช้การแก้ไขผ่านคำขอแก้ไขแทน" };
 
-  const { count: checkIns } = await supabase
+  // These two guards are what keep a visit with real history from vanishing, so a
+  // failed count must block the delete — never fall through as "nothing found".
+  const { count: checkIns, error: ciErr } = await supabase
     .from("check_ins")
     .select("id", { count: "exact", head: true })
     .eq("session_id", sessionId);
-  if (checkIns && checkIns > 0) return { error: "เคสนี้เช็คอินแล้ว ลบไม่ได้ — ใช้ “งด” หรือคำขอแก้ไขแทน" };
+  if (ciErr) return { error: `ตรวจสอบการเช็คอินไม่สำเร็จ: ${ciErr.message}` };
+  if ((checkIns ?? 0) > 0) return { error: "เคสนี้เช็คอินแล้ว ลบไม่ได้ — ใช้ “งด” หรือคำขอแก้ไขแทน" };
 
-  const { count: reports } = await supabase
+  const { count: reports, error: repErr } = await supabase
     .from("reports")
     .select("id", { count: "exact", head: true })
     .eq("session_id", sessionId);
-  if (reports && reports > 0) return { error: "เคสนี้มีรายงานแล้ว ลบไม่ได้" };
+  if (repErr) return { error: `ตรวจสอบรายงานไม่สำเร็จ: ${repErr.message}` };
+  if ((reports ?? 0) > 0) return { error: "เคสนี้มีรายงานแล้ว ลบไม่ได้" };
 
-  const { error } = await supabase.from("schedule_sessions").delete().eq("id", sessionId);
+  // `.select()` makes the delete return what it removed — a policy that silently
+  // matches no row would otherwise report success while the queue stayed put.
+  const { data: removed, error } = await supabase
+    .from("schedule_sessions")
+    .delete()
+    .eq("id", sessionId)
+    .select("id");
   if (error) return { error: error.message };
+  if (!removed || removed.length === 0) return { error: "ลบไม่สำเร็จ — ไม่มีสิทธิ์ลบคิวนัดนี้" };
 
   await writeAudit({
     action: "delete",
@@ -80,6 +92,7 @@ export async function deleteSession(sessionId: string): Promise<ActionResult> {
     before: session,
   });
   revalidatePath("/staff/assign");
+  revalidatePath("/staff");
   if (session.patient_id) revalidatePath(`/staff/patients/${session.patient_id}`);
   return { ok: true };
 }
