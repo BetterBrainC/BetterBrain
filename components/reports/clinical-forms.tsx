@@ -447,7 +447,7 @@ export function SummaryReportForm({ patientName, backHref, sessionId, draft }: F
             {THAI_MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
           </Select>
         </Field>
-        <Field label="เป้าหมายเดือน"><Textarea name="next_goal" /></Field>
+        <Field label="รายละเอียดเป้าหมาย"><Textarea name="next_goal" /></Field>
       </ReportSection>
 
       <ReportSection title="รูปภาพ">

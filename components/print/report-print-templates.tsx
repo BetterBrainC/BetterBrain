@@ -249,7 +249,7 @@ export function SummaryPrint({ r }: { r: ReportDetail }) {
           <tr>
             <td colSpan={2} className={`${box} px-2 py-1.5`}>
               {/* Month comes from the form's month picker (client 22 ก.ค. 2569). */}
-              <span className="font-bold">เป้าหมายเดือน{pv(r, "next_goal_month") ? ` ${pv(r, "next_goal_month")}` : ""} :</span> {pv(r, "next_goal")}
+              <span className="font-bold">เป้าหมายถัดไป{pv(r, "next_goal_month") ? ` ${pv(r, "next_goal_month")}` : ""} :</span> {pv(r, "next_goal")}
             </td>
           </tr>
         </tbody>
