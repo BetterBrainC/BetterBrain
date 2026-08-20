@@ -158,7 +158,7 @@ function SessionActions({ session, employees, onDone }: { session: CalendarSessi
       {canEdit && (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" onClick={skip} disabled={busy}>
-            <Ban className="h-4 w-4" /> งด (ผู้รับบริการยกเลิก)
+            <Ban className="h-4 w-4" /> งด
           </Button>
           <Button size="sm" variant="secondary" onClick={remove} disabled={busy}>
             <Trash2 className="h-4 w-4" /> ลบ
