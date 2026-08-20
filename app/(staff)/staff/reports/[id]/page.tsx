@@ -63,7 +63,7 @@ export default async function ReportDetailPage({
               <ReportPrintBody r={r} />
             </div>
             {/* Admin/Director may correct a filed report (client 3 ส.ค. 2569). */}
-            <ReportEditor reportId={r.id} payload={r.payload} />
+            <ReportEditor reportId={r.id} reportType={r.reportType} payload={r.payload} />
           </>
         )}
       </Card>

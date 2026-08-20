@@ -5,13 +5,37 @@ import { useRouter } from "next/navigation";
 import { PencilLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { updateReportPayload } from "@/actions/reports";
+import { choiceGroupsFor } from "@/lib/reports/choice-groups";
 
 /** One editable leaf of the report payload, addressed by its dot-path. */
 interface Leaf {
   path: string;
   label: string;
   value: string;
-  kind: "text" | "long" | "number" | "boolean";
+  kind: "text" | "long" | "number" | "boolean" | "choice";
+  /** Pill options when `kind === "choice"`. */
+  options?: string[];
+  multi?: boolean;
+}
+
+/**
+ * Choice groups the form never wrote (nothing was ticked) plus the ones it did,
+ * so Director/Admin always see every Part 1 / Part 2 box — client 20 ส.ค. 2569.
+ * Scoped to the report's own form, so a Summary never shows swallowing trials.
+ */
+function choiceLeaves(payload: Record<string, unknown>, reportType: string): Leaf[] {
+  return choiceGroupsFor(reportType).map(([name, g]) => {
+    const raw = payload[name];
+    const picked = Array.isArray(raw) ? raw.map(String) : raw == null || raw === "" ? [] : [String(raw)];
+    return {
+      path: name,
+      label: g.label,
+      value: JSON.stringify(picked),
+      kind: "choice" as const,
+      options: g.options,
+      multi: g.multi,
+    };
+  });
 }
 
 /**
@@ -46,9 +70,22 @@ function toLeaves(value: unknown, path: string[] = [], label = ""): Leaf[] {
  * until "แก้ไข" is pressed, and only changed fields are sent, so an untouched
  * report is never rewritten.
  */
-export function ReportEditor({ reportId, payload }: { reportId: string; payload: Record<string, unknown> }) {
+export function ReportEditor({
+  reportId,
+  reportType,
+  payload,
+}: {
+  reportId: string;
+  reportType: string;
+  payload: Record<string, unknown>;
+}) {
   const router = useRouter();
-  const initial = React.useMemo(() => toLeaves(payload), [payload]);
+  const initial = React.useMemo(() => {
+    const groups = choiceLeaves(payload, reportType);
+    const owned = new Set(groups.map((g) => g.path));
+    const rest = Object.fromEntries(Object.entries(payload).filter(([k]) => !owned.has(k)));
+    return [...groups, ...toLeaves(rest)];
+  }, [payload, reportType]);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState(false);
@@ -64,9 +101,12 @@ export function ReportEditor({ reportId, payload }: { reportId: string; payload:
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const changed = Object.fromEntries(
-      initial.filter((l) => draft[l.path] !== undefined && draft[l.path] !== l.value).map((l) => [l.path, draft[l.path]!]),
-    );
+    const changed: Record<string, string | string[]> = {};
+    for (const l of initial) {
+      const next = draft[l.path];
+      if (next === undefined || next === l.value) continue;
+      changed[l.path] = l.kind === "choice" ? (JSON.parse(next) as string[]) : next;
+    }
     if (Object.keys(changed).length === 0) {
       setEditing(false);
       return;
@@ -104,7 +144,35 @@ export function ReportEditor({ reportId, payload }: { reportId: string; payload:
         {initial.map((l) => (
           <label key={l.path} className={"flex flex-col gap-1 " + (l.kind === "long" ? "sm:col-span-2" : "")}>
             <span className="text-xs text-muted">{l.label}</span>
-            {l.kind === "boolean" ? (
+            {l.kind === "choice" ? (
+              <div className="flex flex-wrap gap-1.5">
+                {l.options!.map((o) => {
+                  const cur = JSON.parse(draft[l.path] ?? l.value) as string[];
+                  const on = cur.includes(o);
+                  return (
+                    <button
+                      key={o}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        setDraft((d) => {
+                          const next = l.multi
+                            ? on ? cur.filter((c) => c !== o) : [...cur, o]
+                            : on ? [] : [o];
+                          return { ...d, [l.path]: JSON.stringify(next) };
+                        })
+                      }
+                      className={
+                        "rounded-pill border px-3 py-1 text-sm " +
+                        (on ? "border-primary bg-surface-tint text-primary-700" : "border-border text-muted")
+                      }
+                    >
+                      {o}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : l.kind === "boolean" ? (
               <select
                 value={draft[l.path] ?? l.value}
                 onChange={(e) => setDraft((d) => ({ ...d, [l.path]: e.target.value }))}

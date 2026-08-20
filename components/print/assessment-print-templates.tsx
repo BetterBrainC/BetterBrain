@@ -84,13 +84,13 @@ function RiskRows({ r }: { r: ReportDetail }) {
 }
 
 // Swallowing Evaluation — the paper sheet's three columns; `key` is the form's
-// FillInList slug. Bite reflex has no field (dropped 2026-07) → prints blank.
+// FillInList slug. Bite reflex is back on the form (client 20 ส.ค. 2569).
 const SWALLOW_EVAL_ROWS: { label: string; key: string | null }[] = [
   { label: "Tracheostomy", key: "swallow_eval_tracheostomy" },
   { label: "Lips control", key: "swallow_eval_lips_control" },
   { label: "Cough reflex", key: "swallow_eval_cough_reflex" },
   { label: "Feeding by", key: "swallow_eval_feeding_by" },
-  { label: "Bite reflex", key: null },
+  { label: "Bite reflex", key: "swallow_eval_bite_reflex" },
   { label: "Tongue movement", key: "swallow_eval_tongue_movement" },
   { label: "Gag reflex", key: "swallow_eval_gag_reflex" },
   { label: "Jaw control", key: "swallow_eval_jaw_control" },

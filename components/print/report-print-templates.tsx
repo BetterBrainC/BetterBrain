@@ -286,9 +286,9 @@ const ABILITY_SECTIONS: { no: number; title: string; key?: string; subs?: { labe
     no: 5,
     title: "ความสามารถด้านการกลืน",
     subs: [
-      { label: "ระยะช่องปาก (Oral Phase)", key: "ability_swallow_oral" },
-      { label: "ระยะคอหอย (Pharyngeal phase)", key: "ability_swallow_pharyngeal" },
-      { label: "ระยะหลอดอาหาร (Esophageal phase)", key: "ability_swallow_esophageal" },
+      { label: "ระยะในช่องปาก (Oral Phase)", key: "ability_swallow_oral" },
+      { label: "ระยะคอหอย (Pharyngeal Phase)", key: "ability_swallow_pharyngeal" },
+      { label: "ระยะหลอดอาหาร (Esophageal Phase)", key: "ability_swallow_esophageal" },
     ],
   },
 ];

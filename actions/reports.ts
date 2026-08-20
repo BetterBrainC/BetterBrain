@@ -225,7 +225,8 @@ async function keepAccessWhileStillInTreatment(patientId: string): Promise<void>
  */
 export async function updateReportPayload(input: {
   reportId: string;
-  values: Record<string, string>;
+  /** Dot-path → new value. Arrays carry pill choice groups (Part 1/Part 2 etc). */
+  values: Record<string, string | string[]>;
 }): Promise<ActionResult> {
   const supabase = await createClient();
   const {
@@ -267,7 +268,7 @@ export async function updateReportPayload(input: {
 }
 
 /** Write `raw` into `target` at `path`, keeping the leaf's original JSON type. */
-function setByPath(target: Record<string, unknown>, path: string[], raw: string): void {
+function setByPath(target: Record<string, unknown>, path: string[], raw: string | string[]): void {
   let node: Record<string, unknown> = target;
   for (const seg of path.slice(0, -1)) {
     const next = node[seg];
@@ -276,6 +277,11 @@ function setByPath(target: Record<string, unknown>, path: string[], raw: string)
   }
   const leaf = path[path.length - 1]!;
   const previous = node[leaf];
+  // A choice group arrives as an array; an empty one clears the group.
+  if (Array.isArray(raw)) {
+    node[leaf] = raw.length === 0 ? "" : raw.length === 1 ? raw[0]! : raw;
+    return;
+  }
   if (typeof previous === "boolean") node[leaf] = raw === "true";
   else if (typeof previous === "number") {
     const n = Number(raw);

@@ -5,6 +5,11 @@ import { ReportFormShell, ReportSection, CheckRow, RadioRow, SubLabel } from "@/
 import type { ReportDraft } from "@/actions/report-drafts";
 import { ReportPhotoUpload } from "@/components/reports/report-photo-upload";
 import { Field, TextInput, Textarea, Select } from "@/components/ui/field";
+import {
+  UNDERLYING, UNDERLYING_TH, MOBILITY, YES_NO, INDIRECT_TEST, TRIALS, LIQUID_TRIALS,
+  SWALLOW_RESULT, CONSCIOUSNESS, ORIENTATION, FOLLOWS_COMMANDS, COMMUNICATIONS,
+  FEEDING_BY, DROOLING, GOAL_ACHIEVED, ADL_LEVELS, STRENGTH_LEVELS, ADL_ROWS, STRENGTH_ROWS,
+} from "@/lib/reports/choice-groups";
 import { ThaiDateInput } from "@/components/ui/thai-date-input";
 import { FOIS_LABEL } from "@/lib/i18n/th";
 
@@ -39,9 +44,10 @@ function FoisSelect({ label = "Functional Oral Intake Scale (FOIS)", name = "foi
  * (Tracheostomy : ____, Bed mobility : ____) has a blank to write in. Names are
  * slugged from the label so saved payloads stay stable.
  */
-function FillInList({ prefix, items, cols = 2 }: { prefix: string; items: string[]; cols?: 2 | 3 }) {
+function FillInList({ prefix, items, cols = 2 }: { prefix: string; items: string[]; cols?: 2 | 3 | 4 }) {
+  const grid = cols === 4 ? "sm:grid-cols-4" : cols === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
   return (
-    <div className={cols === 3 ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
+    <div className={`grid gap-3 ${grid}`}>
       {items.map((it) => {
         const slug = it.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
         return (
@@ -99,15 +105,13 @@ function PlanSection() {
 
 const ADL = ["Bed mobility", "Locomotion", "Eating", "Bathing", "Transfer", "Toileting", "Dressing", "Hygiene/Grooming"];
 
-// Underlying set — matches the Swallowing/Hand Function Assessment source docs.
-const UNDERLYING = ["DM", "Hypertension", "Heart disease", "Dyslipidemia", "CKD", "Rheumatoid", "Gout", "No"];
-// Swallowing Evaluation — client review 2026-07: FOIS moves to the top, then
-// three rows of three (Bite reflex dropped from the client's new layout).
+// Swallowing Evaluation — client review 2026-07 put FOIS on top; 20 ส.ค. 2569
+// brought Bite reflex back, so the four reflexes now sit on their own row.
 const SWALLOW_EVAL = [
   "Tracheostomy", "Feeding by", "Drooling",
   "Lips control", "Tongue movement", "Jaw control",
-  "Cough reflex", "Gag reflex", "Swallow reflex",
 ];
+const SWALLOW_REFLEXES = ["Cough reflex", "Gag reflex", "Bite reflex", "Swallow reflex"];
 
 // ── Swallowing Assessment ─────────────────────────────────────────────────
 export function SwallowingForm({ patientName, backHref, sessionId, draft }: FormProps) {
@@ -122,7 +126,7 @@ export function SwallowingForm({ patientName, backHref, sessionId, draft }: Form
       requiresCheckin
     >
       <ReportSection title="ข้อมูลทั่วไป">
-        <Field label="Diagnosis"><TextInput name="diagnosis" /></Field>
+        <Field label="Diagnosis"><Textarea name="diagnosis" /></Field>
         <Field label="Chief Complaint"><Textarea name="chief_complaint" /></Field>
         {/* Vital signs sit above Underlying (client review 2026-07). */}
         <SubLabel>Vital signs</SubLabel>
@@ -130,11 +134,11 @@ export function SwallowingForm({ patientName, backHref, sessionId, draft }: Form
         <SubLabel>Underlying</SubLabel>
         <CheckRow name="underlying" options={UNDERLYING} />
         <SubLabel>Mobility</SubLabel>
-        <CheckRow name="mobility" options={["Walk", "Wheel chair", "Walker/Stretcher/Cane"]} />
+        <CheckRow name="mobility" options={MOBILITY} />
         <SubLabel>Fall risk</SubLabel>
-        <CheckRow name="fall_risk" options={["Yes", "No"]} />
+        <CheckRow name="fall_risk" options={YES_NO} />
         <SubLabel>Fracture risk</SubLabel>
-        <CheckRow name="fracture_risk" options={["Yes", "No"]} />
+        <CheckRow name="fracture_risk" options={YES_NO} />
       </ReportSection>
 
       <ReportSection title="Subjective & Objective">
@@ -148,28 +152,22 @@ export function SwallowingForm({ patientName, backHref, sessionId, draft }: Form
       <ReportSection title="Swallowing Evaluation">
         <FoisSelect />
         <FillInList prefix="swallow_eval" items={SWALLOW_EVAL} cols={3} />
+        <FillInList prefix="swallow_eval" items={SWALLOW_REFLEXES} cols={4} />
       </ReportSection>
 
       <ReportSection title="Part 1 · Indirect Swallowing Test">
-        <CheckRow
-          name="indirect_test"
-          options={[
-            "1.1 Being vigilant at least 10 minutes",
-            "1.2 Able to cough (voluntary) or throat clearing",
-            "1.3 Able to swallow saliva",
-          ]}
-        />
+        <CheckRow name="indirect_test" options={INDIRECT_TEST} />
         <p className="text-xs text-muted">If Yes to all, continue to part 2</p>
       </ReportSection>
 
       <ReportSection title="Part 2 · Direct Swallowing Test">
         <span className="text-sm text-ink">2.1 Semi solid trial : Pudding level ½ teaspoon</span>
-        <CheckRow name="semisolid" options={["1st", "2nd", "3rd", "4th", "5th"]} />
+        <CheckRow name="semisolid" options={TRIALS} />
         <span className="text-sm text-ink">2.2 Liquid trial : Water (ml)</span>
-        <CheckRow name="liquid" options={["3 ml", "5 ml", "10 ml", "20 ml", "50 ml"]} />
+        <CheckRow name="liquid" options={LIQUID_TRIALS} />
         <span className="text-sm text-ink">2.3 Solid trial : Cracker</span>
-        <CheckRow name="solid" options={["1st", "2nd", "3rd", "4th", "5th"]} />
-        <CheckRow name="result" options={["Result : safe to swallow, minimal risk of aspiration"]} />
+        <CheckRow name="solid" options={TRIALS} />
+        <CheckRow name="result" options={SWALLOW_RESULT} />
         <Field label="Remarks"><Textarea name="remarks" /></Field>
       </ReportSection>
 
@@ -199,7 +197,7 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
       requiresCheckin
     >
       <ReportSection title="ข้อมูลทั่วไป">
-        <Field label="Diagnosis"><TextInput name="diagnosis" /></Field>
+        <Field label="Diagnosis"><Textarea name="diagnosis" /></Field>
         <Field label="Chief Complaint"><Textarea name="chief_complaint" /></Field>
         {/* Client review 2026-07: vitals move above Underlying; Precaution is
             replaced by the same Underlying set as the Swallowing form.
@@ -209,11 +207,11 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
         <SubLabel>Underlying</SubLabel>
         <CheckRow name="underlying" options={UNDERLYING} />
         <SubLabel>Mobility</SubLabel>
-        <CheckRow name="mobility" options={["Walk", "Wheel chair", "Walker/Stretcher/Cane"]} />
+        <CheckRow name="mobility" options={MOBILITY} />
         <SubLabel>Fall risk</SubLabel>
-        <CheckRow name="fall_risk" options={["Yes", "No"]} />
+        <CheckRow name="fall_risk" options={YES_NO} />
         <SubLabel>Fracture risk</SubLabel>
-        <CheckRow name="fracture_risk" options={["Yes", "No"]} />
+        <CheckRow name="fracture_risk" options={YES_NO} />
         <Field label="Operation / Lab / X-ray result"><Textarea name="operation_result" /></Field>
       </ReportSection>
 
@@ -223,7 +221,7 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
 
       <ReportSection title="Physical Examination">
         <span className="text-sm font-medium text-ink">Consciousness</span>
-        <CheckRow name="consciousness" options={["Alert", "Stupor", "Delirium", "Semi-coma", "Coma"]} />
+        <CheckRow name="consciousness" options={CONSCIOUSNESS} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="ROM"><TextInput name="rom" /></Field>
           <Field label="Muscle tone"><TextInput name="muscle_tone" /></Field>
@@ -276,11 +274,11 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
             run on inline after the "Cognitive Function" heading. */}
         <SubLabel>Cognitive Function</SubLabel>
         <p className="text-sm text-ink">Orientation</p>
-        <CheckRow name="orientation" options={["Person", "Place", "Time"]} />
+        <CheckRow name="orientation" options={ORIENTATION} />
         <p className="text-sm text-ink">Follows Commands</p>
-        <CheckRow name="follows_commands" options={["One-Step", "Multi-Step", "Unable"]} />
+        <CheckRow name="follows_commands" options={FOLLOWS_COMMANDS} />
         <p className="text-sm text-ink">Communications</p>
-        <CheckRow name="communications" options={["Verbal", "Non-verbal", "None"]} />
+        <CheckRow name="communications" options={COMMUNICATIONS} />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Attention Span"><TextInput name="attention_span" /></Field>
           <Field label="Calculation"><TextInput name="calculation" /></Field>
@@ -292,6 +290,7 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
       <ReportSection title="Swallowing Evaluation">
         <FoisSelect />
         <FillInList prefix="swallow_eval" items={SWALLOW_EVAL} cols={3} />
+        <FillInList prefix="swallow_eval" items={SWALLOW_REFLEXES} cols={4} />
       </ReportSection>
 
       <ReportSection title="Activities Daily Living">
@@ -313,22 +312,22 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
 // Hand Function assessments the OT keeps for the clinic — client decision
 // 2026-07-17. Field names are shared with the print template.
 
-/** โรคประจำตัว on the letterhead — wider than the assessments' Underlying set. */
-const UNDERLYING_TH = [
-  "DM", "Hypertension", "Heart disease (on pacemaker)", "Dyslipidemia",
-  "Obesity", "Rheumatoid", "Gout", "CKD",
-];
 
-const ABILITY_FIELDS: { name: string; label: string }[] = [
+/**
+ * Client 20 ส.ค. 2569: 3.x and 5.x are sub-items under a group heading, matching
+ * ABILITY_SECTIONS in the printed report — the form used to repeat the group
+ * name on every row and number them 3 / 3.1 / 3.2.
+ */
+const ABILITY_FIELDS: { name: string; label: string; heading?: string }[] = [
   { name: "ability_awareness", label: "1. การรับรู้และการตื่นตัว" },
   { name: "ability_sitting", label: "2. การควบคุมนั่งและการควบคุมศีรษะ" },
-  { name: "ability_oral_face", label: "3. โครงสร้างปาก · กล้ามเนื้อใบหน้าและริมฝีปาก" },
-  { name: "ability_oral_tongue", label: "3.1 โครงสร้างปาก · กล้ามเนื้อลิ้น" },
-  { name: "ability_oral_jaw", label: "3.2 โครงสร้างปาก · ขากรรไกร" },
+  { name: "ability_oral_face", heading: "3. โครงสร้างปาก", label: "3.1 กล้ามเนื้อใบหน้าและริมฝีปาก" },
+  { name: "ability_oral_tongue", label: "3.2 กล้ามเนื้อลิ้น" },
+  { name: "ability_oral_jaw", label: "3.3 ขากรรไกร" },
   { name: "ability_reflex", label: "4. ปฏิกิริยาอัตโนมัติเกี่ยวข้องกับการกลืน" },
-  { name: "ability_swallow_oral", label: "5. ความสามารถด้านการกลืน · ระยะช่องปาก (Oral Phase)" },
-  { name: "ability_swallow_pharyngeal", label: "5.1 ความสามารถด้านการกลืน · ระยะคอหอย (Pharyngeal phase)" },
-  { name: "ability_swallow_esophageal", label: "5.2 ความสามารถด้านการกลืน · ระยะหลอดอาหาร (Esophageal phase)" },
+  { name: "ability_swallow_oral", heading: "5. ความสามารถด้านการกลืน", label: "5.1 ระยะในช่องปาก (Oral Phase)" },
+  { name: "ability_swallow_pharyngeal", label: "5.2 ระยะคอหอย (Pharyngeal Phase)" },
+  { name: "ability_swallow_esophageal", label: "5.3 ระยะหลอดอาหาร (Esophageal Phase)" },
 ];
 
 export function AssessmentReportForm({ patientName, backHref, sessionId, draft }: FormProps) {
@@ -343,7 +342,7 @@ export function AssessmentReportForm({ patientName, backHref, sessionId, draft }
       submitLabel="บันทึก"
     >
       <ReportSection title="ข้อมูลทั่วไป">
-        <Field label="การวินิจฉัยทางกิจกรรมบำบัด"><TextInput name="ot_diagnosis" /></Field>
+        <Field label="การวินิจฉัยทางกิจกรรมบำบัด"><Textarea name="ot_diagnosis" /></Field>
         <SubLabel>โรคประจำตัว</SubLabel>
         <CheckRow name="underlying" options={UNDERLYING_TH} />
         <Field label="other"><TextInput name="underlying_other" /></Field>
@@ -351,7 +350,10 @@ export function AssessmentReportForm({ patientName, backHref, sessionId, draft }
 
       <ReportSection title="ระดับความสามารถปัจจุบัน">
         {ABILITY_FIELDS.map((f) => (
-          <Field key={f.name} label={f.label}><Textarea name={f.name} /></Field>
+          <Fragment key={f.name}>
+            {f.heading && <SubLabel>{f.heading}</SubLabel>}
+            <Field label={f.label}><Textarea name={f.name} /></Field>
+          </Fragment>
         ))}
       </ReportSection>
 
@@ -378,25 +380,8 @@ export function AssessmentReportForm({ patientName, backHref, sessionId, draft }
  * Rating rows from the paper รายงานความก้าวหน้ารายเดือน — one row per ability,
  * exactly one level ticked. `keyOf` builds the payload name the print template reads.
  */
-const ADL_LEVELS = ["น้อย", "ปานกลาง", "ดี", "ปกติ"];
-const STRENGTH_LEVELS = ["แรงน้อย", "แรงปานกลาง", "แรงดี", "แรงปกติ"];
 
-const ADL_ROWS = [
-  { name: "adl_bed_mobility", label: "การเคลื่อนย้ายตัวบนเตียง" },
-  { name: "adl_transfer", label: "ลุกนั่งจากที่นอน/เตียงไปยังเก้าอี้" },
-  { name: "adl_dressing", label: "การสวมใส่เสื้อผ้า" },
-  { name: "adl_eating", label: "การรับประทานอาหาร" },
-  { name: "adl_locomotion", label: "การเคลื่อนที่ภายในห้อง/บ้าน" },
-  { name: "adl_toileting", label: "การใช้ห้องน้ำ" },
-  { name: "adl_bathing", label: "การอาบน้ำ" },
-  { name: "adl_grooming", label: "ล้างหน้า/หวีผม/แปรงฟัน" },
-];
 
-const STRENGTH_ROWS = [
-  { name: "strength_lips", label: "กล้ามเนื้อปาก" },
-  { name: "strength_tongue", label: "การขยับลิ้น" },
-  { name: "strength_jaw", label: "การควบคุมขากรรไกร" },
-];
 
 function RatingRows({ rows, levels }: { rows: { name: string; label: string }[]; levels: string[] }) {
   return (
@@ -428,8 +413,8 @@ export function SummaryReportForm({ patientName, backHref, sessionId, draft }: F
           <Field label="ช่วงเวลาการฟื้นฟู · From"><ThaiDateInput name="period_from" /></Field>
           <Field label="ช่วงเวลาการฟื้นฟู · To"><ThaiDateInput name="period_to" /></Field>
         </div>
-        <Field label="การวินิจฉัยโรค"><TextInput name="diagnosis" /></Field>
-        <Field label="การวินิจฉัยทางกิจกรรมบำบัด"><TextInput name="ot_diagnosis" /></Field>
+        <Field label="การวินิจฉัยโรค"><Textarea name="diagnosis" /></Field>
+        <Field label="การวินิจฉัยทางกิจกรรมบำบัด"><Textarea name="ot_diagnosis" /></Field>
         <FoisSelect label="FOIS (รายเดือน)" />
       </ReportSection>
 
@@ -443,20 +428,20 @@ export function SummaryReportForm({ patientName, backHref, sessionId, draft }: F
 
       <ReportSection title="ความสามารถด้านการกลืน">
         <SubLabel>รับอาหารโดย</SubLabel>
-        <RadioRow name="feeding_by" options={["NG", "PEG", "IV", "Oral"]} />
+        <RadioRow name="feeding_by" options={FEEDING_BY} />
         <RatingRows rows={STRENGTH_ROWS} levels={STRENGTH_LEVELS} />
         <SubLabel>น้ำลายไหล</SubLabel>
-        <RadioRow name="drooling" options={["ไม่มี", "มี"]} />
+        <RadioRow name="drooling" options={DROOLING} />
       </ReportSection>
 
       <ReportSection title="เป้าหมาย">
         <Field label="เป้าหมายปัจจุบัน"><Textarea name="current_goal" /></Field>
         <SubLabel>บรรลุเป้าหมาย</SubLabel>
-        <RadioRow name="goal_achieved" options={["ผ่าน", "ไม่ผ่าน"]} />
-        <Field label="หมายเหตุ (กรณีไม่ผ่าน)"><TextInput name="goal_achieved_note" /></Field>
+        <RadioRow name="goal_achieved" options={GOAL_ACHIEVED} />
+        <Field label="หมายเหตุ (กรณีไม่ผ่าน)"><Textarea name="goal_achieved_note" /></Field>
         <Field label="โปรแกรมการฟื้นฟู/รักษา"><Textarea name="rehab_program" /></Field>
         {/* Client 22 ก.ค. 2569: the month is actually pickable, not just a label. */}
-        <Field label="เป้าหมายเดือน · เลือกเดือน">
+        <Field label="เป้าหมายถัดไป">
           <Select name="next_goal_month" defaultValue="">
             <option value="">เลือกเดือน</option>
             {THAI_MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}

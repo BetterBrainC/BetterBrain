@@ -173,6 +173,20 @@ export function ReportFormShell({
     }
   }
 
+  /**
+   * Client 20 ส.ค. 2569: Enter inside a single-line field used to fire the form's
+   * implicit submit — which saves AND closes the case ("จบเคส"). Swallow it, so
+   * only the submit button can file the report. Textareas keep their newline.
+   */
+  function onKeyDown(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== "Enter" || e.shiftKey) return;
+    const el = e.target as HTMLElement;
+    if (el instanceof HTMLTextAreaElement) return;
+    if (el instanceof HTMLButtonElement || el instanceof HTMLAnchorElement) return;
+    if (el instanceof HTMLInputElement && el.type === "submit") return;
+    e.preventDefault();
+  }
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const payload = serializeForm(e.currentTarget);
@@ -209,7 +223,6 @@ export function ReportFormShell({
       <div className="px-[var(--gutter-page)] py-16 text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-teal" />
         <h1 className="mt-3 font-display text-xl font-bold text-navy">บันทึกแล้ว · จบเคส</h1>
-        <p className="mt-1 text-sm text-muted">รายงานถูกซ่อนจากพนักงาน เห็นเฉพาะ Admin/Director</p>
         <Link href={backHref}><Button className="mt-5">กลับ</Button></Link>
       </div>
     );
@@ -233,7 +246,7 @@ export function ReportFormShell({
         </div>
       </header>
       <DraftPhotosContext.Provider value={photos}>
-        <form ref={formRef} onSubmit={onSubmit} onChange={onChange} className="space-y-4 pb-8">
+        <form ref={formRef} onSubmit={onSubmit} onChange={onChange} onKeyDown={onKeyDown} className="space-y-4 pb-8">
           {children}
           {restored && (
             <p className="text-xs text-muted">กู้ข้อมูลที่กรอกค้างไว้ในเครื่องกลับมาแล้ว</p>
