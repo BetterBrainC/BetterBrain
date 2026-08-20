@@ -35,6 +35,56 @@ export async function markSessionSkipped(sessionId: string, reason?: string): Pr
 }
 
 /**
+ * Remove a queue slot booked by mistake (client 20 ส.ค. 2569). Refuses once the
+ * visit has any real history — a checked-in or reported session is corrected
+ * through "งด" or the correction chain, never deleted, so nothing that consumed
+ * a course session can silently disappear.
+ */
+export async function deleteSession(sessionId: string): Promise<ActionResult> {
+  const guard = await requireStaffUser();
+  if (!guard.ok) return { error: guard.error };
+  const supabase = await createClient();
+
+  const { data: row } = await supabase
+    .from("schedule_sessions")
+    .select("id, status, patient_id, employee_id, session_date, slot")
+    .eq("id", sessionId)
+    .maybeSingle();
+  const session = row as {
+    id: string; status: string | null; patient_id: string | null;
+    employee_id: string | null; session_date: string | null; slot: string | null;
+  } | null;
+  if (!session) return { error: "ไม่พบคิวนัดนี้" };
+  if (session.status === "completed") return { error: "เคสนี้จบแล้ว ลบไม่ได้ — ใช้การแก้ไขผ่านคำขอแก้ไขแทน" };
+
+  const { count: checkIns } = await supabase
+    .from("check_ins")
+    .select("id", { count: "exact", head: true })
+    .eq("session_id", sessionId);
+  if (checkIns && checkIns > 0) return { error: "เคสนี้เช็คอินแล้ว ลบไม่ได้ — ใช้ “งด” หรือคำขอแก้ไขแทน" };
+
+  const { count: reports } = await supabase
+    .from("reports")
+    .select("id", { count: "exact", head: true })
+    .eq("session_id", sessionId);
+  if (reports && reports > 0) return { error: "เคสนี้มีรายงานแล้ว ลบไม่ได้" };
+
+  const { error } = await supabase.from("schedule_sessions").delete().eq("id", sessionId);
+  if (error) return { error: error.message };
+
+  await writeAudit({
+    action: "delete",
+    entity: "session",
+    entityId: sessionId,
+    actorId: guard.id,
+    before: session,
+  });
+  revalidatePath("/staff/assign");
+  if (session.patient_id) revalidatePath(`/staff/patients/${session.patient_id}`);
+  return { ok: true };
+}
+
+/**
  * Reschedule a session: either "indefinite" (parked, status=rescheduled) or to a
  * specific new date/time. Notifies the assigned employee.
  */

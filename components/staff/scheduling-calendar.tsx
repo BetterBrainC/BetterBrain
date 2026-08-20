@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Sparkles, MapPin, Clock, User, Stethoscope, Ban, Repeat } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, MapPin, Clock, User, Stethoscope, Ban, Repeat, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ThaiDateInput } from "@/components/ui/thai-date-input";
 import { ThaiDate } from "@/components/ui/thai-date";
 import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
-import { markSessionSkipped, updateSessionSpecial, substituteSession, rescheduleSession } from "@/actions/scheduling";
+import { markSessionSkipped, updateSessionSpecial, substituteSession, rescheduleSession, deleteSession } from "@/actions/scheduling";
 import { APPOINTMENT_SLOTS } from "@/lib/constants/slots";
 import type { CalendarSession } from "@/lib/data/queries";
 
@@ -31,6 +31,15 @@ function SessionActions({ session, employees, onDone }: { session: CalendarSessi
   const [reDate, setReDate] = React.useState("");
   const [reSlot, setReSlot] = React.useState("");
 
+  async function remove() {
+    // Mis-booked queue slot — confirm, because it is gone for good.
+    if (!window.confirm("ลบคิวนัดนี้ออก? ใช้เมื่อลงนัดหมายผิดพลาดเท่านั้น")) return;
+    setBusy(true); setErr(null);
+    const res = await deleteSession(session.id);
+    setBusy(false);
+    if (res.error) return setErr(res.error);
+    router.refresh(); onDone();
+  }
   async function skip() {
     setBusy(true); setErr(null);
     const res = await markSessionSkipped(session.id, "ผู้รับบริการยกเลิก");
@@ -147,9 +156,14 @@ function SessionActions({ session, employees, onDone }: { session: CalendarSessi
         </div>
       )}
       {canEdit && (
-        <Button size="sm" variant="secondary" onClick={skip} disabled={busy}>
-          <Ban className="h-4 w-4" /> งด (ผู้รับบริการยกเลิก)
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={skip} disabled={busy}>
+            <Ban className="h-4 w-4" /> งด (ผู้รับบริการยกเลิก)
+          </Button>
+          <Button size="sm" variant="secondary" onClick={remove} disabled={busy}>
+            <Trash2 className="h-4 w-4" /> ลบ
+          </Button>
+        </div>
       )}
       {err && <p className="text-sm text-[var(--danger-fg)]">{err}</p>}
     </div>
