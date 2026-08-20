@@ -207,7 +207,6 @@ export function LocationPicker({
           >
             <MapPin className="h-4 w-4" /> ค้นหาพิกัดจากที่อยู่นี้
           </button>
-          <p className="text-2xs text-faint">ที่อยู่จะถูกส่งไปค้นหาที่ OpenStreetMap เพื่อหาพิกัดโดยประมาณ</p>
         </div>
       )}
 

@@ -57,6 +57,12 @@ export function CourseCard({
   }
 
   async function decide(d: "continue" | "no_service") {
+    // Client 20 ส.ค. 2569: both outcomes are hard to walk back, so confirm the tap.
+    const ask =
+      d === "continue"
+        ? "ยืนยัน “ต่อคอร์ส”? ระบบจะเปิดคอร์สใหม่ให้ผู้รับบริการรายนี้"
+        : "ยืนยัน “ไม่ต่อ”? ผู้รับบริการจะเป็นสถานะ No service และต้องทำ Summary report + การวัดผล";
+    if (!window.confirm(ask)) return;
     setBusy(true);
     setErr(null);
     const res = await decideCourseOutcome({ patientId, courseId, decision: d, courseType });
@@ -118,7 +124,7 @@ export function CourseCard({
 
       {complete && !decision && (
         <div className="space-y-2 rounded-md bg-surface-tint p-3">
-          <p className="text-sm font-medium text-navy">ครบคอร์สแล้ว — ดำเนินการต่ออย่างไร?</p>
+          <p className="text-sm font-medium text-navy">ครบคอร์สแล้ว</p>
           <div className="flex gap-2">
             <Button size="sm" className="flex-1" disabled={busy} onClick={() => decide("continue")}>
               ต่อคอร์ส (Continue)

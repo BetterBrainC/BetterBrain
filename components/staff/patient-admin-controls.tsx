@@ -127,7 +127,7 @@ export function PatientAdminControls({
       {shareErr && <p className="text-sm text-[var(--danger-fg)]">{shareErr}</p>}
       {shareLink && (
         <div className="space-y-2 rounded-md bg-surface-tint p-3">
-          <p className="text-xs text-muted">ลิงก์พอร์ทัลญาติ · เปิดดูได้โดยยืนยันเบอร์ 4 ตัวท้ายของผู้รับบริการ:</p>
+          <p className="text-xs text-muted">ลิงก์พอร์ทัลญาติ:</p>
           <div className="flex items-center gap-2">
             <code className="flex-1 truncate rounded bg-surface px-2 py-1 text-xs text-primary-700">{shareLink}</code>
             <Button size="icon" variant="secondary" onClick={copyShareLink} aria-label="คัดลอกลิงก์">

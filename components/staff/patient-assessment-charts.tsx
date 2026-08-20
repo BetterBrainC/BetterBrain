@@ -75,7 +75,6 @@ export function PatientAssessmentCharts({ kpi }: { kpi: Kpi }) {
           );
         })}
       </div>
-      <p className="text-center text-xs text-faint">FOIS · Barthel · FIM แสดงตามวันที่ประเมิน</p>
     </Card>
   );
 }

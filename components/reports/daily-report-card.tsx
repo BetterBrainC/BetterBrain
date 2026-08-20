@@ -52,7 +52,7 @@ export function DailyReportCard({
         <p className="flex items-center gap-2 font-medium text-faint">
           <ClipboardList className="h-4 w-4 shrink-0" /> รายงานประจำวัน
         </p>
-        <p className="mt-1 text-xs text-muted">กด “เช็คเอาท์” ก่อน แล้วฟอร์มจะเปิดให้อัตโนมัติ</p>
+        <p className="mt-1 text-xs text-muted">กด “เช็คเอาท์” ก่อน</p>
       </div>
     );
   }

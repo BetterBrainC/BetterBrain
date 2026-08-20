@@ -112,7 +112,7 @@ export function PortalContent({ data, token }: { data: RelativePortalData; token
           {data.courseComplete && <Badge tone="noservice">ครบคอร์สแล้ว</Badge>}
         </div>
         {data.courseComplete && (
-          <p className="text-xs text-muted">คอร์สนี้ครบแล้ว — เมื่อบันทึกสรุปรายเดือน สิทธิ์เข้าดูจะสิ้นสุดลง</p>
+          <p className="text-xs text-muted">คอร์สนี้ครบแล้ว</p>
         )}
       </Card>
 
@@ -213,7 +213,6 @@ export function PortalContent({ data, token }: { data: RelativePortalData; token
         </div>
 
         <div className="space-y-1 border-t border-border pt-3">
-          <p className="text-xs text-faint">แจ้งเตือน 1 วันก่อนเข้าฝึก + ก่อนจบคอร์ส</p>
           <RelativePushToggle token={token} />
         </div>
       </Card>
@@ -229,7 +228,7 @@ export function PortalContent({ data, token }: { data: RelativePortalData; token
             </span>
           )}
           <div>
-            <p className="text-2xs text-muted">ผู้ดูแล/นักบำบัด</p>
+            <p className="text-2xs text-muted">ผู้ปฏิบัติงาน</p>
             <p className="font-display font-semibold text-navy">{data.therapist.name}</p>
             {data.therapist.role && <p className="text-xs text-muted">{data.therapist.role}</p>}
           </div>
@@ -242,7 +241,7 @@ export function PortalContent({ data, token }: { data: RelativePortalData; token
           <p className="text-sm text-muted">ยังไม่มีรายงานที่เปิดให้ดู</p>
         ) : (
           <>
-            <p className="text-xs text-faint">แตะรายงานเพื่อเปิดอ่าน / บันทึกเป็น PDF</p>
+            <p className="text-xs text-faint">แตะรายงานเพื่อเปิดอ่าน</p>
             <ul className="space-y-1">
               {data.reports.map((r) => (
                 <li key={r.id} className="border-b border-border last:border-0">

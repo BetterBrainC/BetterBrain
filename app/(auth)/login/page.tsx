@@ -36,7 +36,7 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label htmlFor="email" className="text-sm font-medium text-ink">อีเมล</label>
               <input id="email" name="email" type="email" autoComplete="email" required
-                placeholder="director@tpm.com" className={inputClsLg} />
+                className={inputClsLg} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="password" className="text-sm font-medium text-ink">รหัสผ่าน</label>

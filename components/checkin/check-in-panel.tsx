@@ -271,7 +271,6 @@ export function CheckInPanel({
           {kind === "assessment" ? (
             checkedOut ? (
               <>
-                <p className="text-xs text-muted">บันทึกแบบประเมิน Hand Function ด้านล่างก่อน แล้วกด “จบเคส”</p>
                 {info && <p className="flex items-center gap-1 text-xs text-muted"><WifiOff className="h-3.5 w-3.5" /> {info}</p>}
                 {error && <p className="text-xs text-[var(--danger-fg)]">{error}</p>}
                 <Button size="lg" className="w-full" onClick={complete} disabled={busy}>
@@ -280,7 +279,6 @@ export function CheckInPanel({
               </>
             ) : (
               <>
-                <p className="text-xs text-muted">เคสประเมิน (ครั้งเดียว) — เมื่อเสร็จ กด “เช็คเอาท์” แล้วบันทึกแบบประเมิน Hand Function</p>
                 {error && <p className="text-xs text-[var(--danger-fg)]">{error}</p>}
                 <Button size="lg" variant="secondary" className="w-full" onClick={checkout} disabled={busy}>
                   <LogOut className="h-5 w-5" /> {busy ? "กำลังบันทึก…" : "เช็คเอาท์"}
@@ -289,7 +287,6 @@ export function CheckInPanel({
             )
           ) : (
             <>
-              <p className="text-xs text-muted">เมื่อฝึกเสร็จ กด “เช็คเอาท์” เพื่อบันทึก Follow up (รายวัน)</p>
               {info && <p className="flex items-center gap-1 text-xs text-muted"><WifiOff className="h-3.5 w-3.5" /> {info}</p>}
               {error && <p className="text-xs text-[var(--danger-fg)]">{error}</p>}
               <Button size="lg" variant="secondary" className="w-full" onClick={checkout} disabled={busy}>

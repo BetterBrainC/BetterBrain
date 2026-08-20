@@ -139,7 +139,7 @@ export function RelativeAccessManager({
 
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-sm font-medium text-ink">รายงานที่ให้ญาติเห็น</p>
-            {!hasLink && <p className="text-xs text-muted">สร้างลิงก์ญาติก่อน แล้วจึงเลือกได้ว่าจะให้เห็นรายงานใด</p>}
+            {!hasLink && <p className="text-xs text-muted">สร้างลิงก์ญาติก่อน</p>}
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm text-ink">
                 <input
@@ -178,9 +178,6 @@ export function RelativeAccessManager({
 
           <div className="space-y-2 border-t border-border pt-4">
             <p className="text-sm font-medium text-ink">โปรแกรมฝึกที่บ้านที่ส่งให้ญาติ</p>
-            <p className="text-xs text-muted">
-              เลือกส่งเฉพาะโปรแกรมใดโปรแกรมหนึ่ง เช่น ผู้รับบริการฝึกกลืน ส่งเฉพาะโปรแกรมฝึกกลืนที่บ้าน
-            </p>
             <Select
               value={portalProgram}
               disabled={progBusy}
@@ -188,7 +185,7 @@ export function RelativeAccessManager({
               aria-label="โปรแกรมฝึกที่บ้านที่ส่งให้ญาติ"
             >
               <option value="">
-                ตามโปรแกรมของผู้รับบริการ{selected.program ? ` (${selected.program})` : " (ยังไม่กำหนด)"}
+                คำแนะนำประเมินแรกรับ{selected.program ? ` โปรแกรม${selected.program}` : " (ยังไม่กำหนดโปรแกรม)"}
               </option>
               {programs.map((p) => (
                 <option key={p} value={p}>{p}</option>

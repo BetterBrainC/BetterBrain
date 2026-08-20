@@ -82,9 +82,6 @@ export function RegisterLinkModal() {
               <span role="status" aria-live="polite" className="block text-2xs text-teal">
                 {copied ? "คัดลอกลิงก์แล้ว" : ""}
               </span>
-              <p className="text-2xs text-faint">
-                ลิงก์เป็นรหัสสุ่ม (เดาไม่ได้) · ญาติกรอกข้อมูลผ่านลิงก์ · พนักงานเติมส่วนที่ขาดตอนประเมินแรกรับ
-              </p>
             </div>
           )}
         </div>

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s · TPM",
   },
   description:
-    "ระบบหลังบ้านจัดการพนักงานและคอร์สกายภาพบำบัด — Better Brain Rehab at Home",
+    "ระบบบริการฟื้นฟูที่บ้าน — Better Brain Rehab at Home",
   applicationName: "TPM",
   manifest: "/manifest.webmanifest",
   // iOS ignores the manifest icons — it reads apple-touch-icon for the home screen.
