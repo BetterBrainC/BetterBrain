@@ -10,6 +10,7 @@ import {
   SWALLOW_RESULT, CONSCIOUSNESS, ORIENTATION, FOLLOWS_COMMANDS, COMMUNICATIONS,
   FEEDING_BY, DROOLING, GOAL_ACHIEVED, ADL_LEVELS, STRENGTH_LEVELS, ADL_ROWS, STRENGTH_ROWS,
 } from "@/lib/reports/choice-groups";
+import { THAI_MONTHS_FULL as THAI_MONTHS } from "@/lib/date/buddhist";
 import { ThaiDateInput } from "@/components/ui/thai-date-input";
 import { FOIS_LABEL } from "@/lib/i18n/th";
 
@@ -21,10 +22,6 @@ type FormProps = {
   draft?: ReportDraft | null;
 };
 
-const THAI_MONTHS = [
-  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
-];
 
 function FoisSelect({ label = "Functional Oral Intake Scale (FOIS)", name = "fois" }: { label?: string; name?: string }) {
   return (

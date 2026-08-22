@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { shortEmployeeName } from "@/lib/data/names";
+import { THAI_MONTHS_FULL } from "@/lib/date/buddhist";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { formatThaiTime, formatThaiClock, formatThaiDateTime, formatThaiDate } from "@/lib/date/buddhist";
@@ -2004,7 +2005,6 @@ export async function getPatientAssessmentHistory(patientId: string): Promise<Pa
 }
 
 // ── patient statistics (สถิติผู้รับบริการ) ──────────────────────────────
-const THAI_MONTHS_FULL = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
 
 export interface PatientStatsData {
   diagnosis: { label: string; count: number; varName: string }[];

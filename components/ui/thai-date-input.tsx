@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { formatThaiDate } from "@/lib/date/buddhist";
+import { formatThaiDate, THAI_MONTHS_FULL as THAI_MONTHS } from "@/lib/date/buddhist";
 
 /**
  * Buddhist-era date field with a CUSTOM calendar picker (not the native OS
@@ -28,10 +28,6 @@ export interface ThaiDateInputProps {
   className?: string;
 }
 
-const THAI_MONTHS = [
-  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
-  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
-];
 const THAI_WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 const ROLE_THEMES = ["theme-employee", "theme-admin", "theme-director"];
 

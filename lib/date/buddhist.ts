@@ -28,6 +28,31 @@ export function formatThaiDate(
   }).format(toDate(input));
 }
 
+/** Canonical Thai month names. One list for the whole app. */
+export const THAI_MONTHS_FULL = [
+  "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
+  "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม",
+] as const;
+
+/** "2026-08" → "สิงหาคม 2569". Input is a Bangkok-local year-month. */
+export function formatThaiMonth(yearMonth: string): string {
+  const [y, m] = yearMonth.split("-").map(Number);
+  if (!y || !m || m < 1 || m > 12) return yearMonth;
+  return `${THAI_MONTHS_FULL[m - 1]} ${y + 543}`;
+}
+
+/** Today's year-month in Asia/Bangkok, as "YYYY-MM". */
+export function bangkokMonthNow(now: DateInput = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: APP_TZ,
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(toDate(now));
+  const y = parts.find((p) => p.type === "year")?.value ?? "";
+  const m = parts.find((p) => p.type === "month")?.value ?? "";
+  return `${y}-${m}`;
+}
+
 /** e.g. "14 มิ.ย. 2569 13.10 น." */
 export function formatThaiDateTime(input: DateInput): string {
   const date = formatThaiDate(input, { month: "short" });

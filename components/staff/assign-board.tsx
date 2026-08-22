@@ -7,7 +7,8 @@ import { SubstituteModal } from "@/components/staff/substitute-modal";
 import { SchedulingCalendar } from "@/components/staff/scheduling-calendar";
 import { ExportButton } from "@/components/staff/export-button";
 import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
-import { formatThaiDate } from "@/lib/date/buddhist";
+import { formatThaiDate, formatThaiMonth, bangkokMonthNow } from "@/lib/date/buddhist";
+import { Select } from "@/components/ui/field";
 import type { CalendarSession } from "@/lib/data/queries";
 
 type Opt = { id: string; name: string };
@@ -33,22 +34,34 @@ export function AssignBoard({
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [assignDate, setAssignDate] = React.useState<string | undefined>(undefined);
 
-  // Client 20 ส.ค. 2569: the month on screen, exported as-is.
+  // Months that actually hold cases, newest first — the page loads every session,
+  // so an unfiltered export was the whole history (client 21 ส.ค. 2569).
+  const exportMonths = React.useMemo(
+    () => [...new Set(sessions.map((s) => s.dateISO.slice(0, 7)))].sort().reverse(),
+    [sessions],
+  );
+  const [exportMonth, setExportMonth] = React.useState(() => {
+    const here = bangkokMonthNow();
+    return exportMonths.includes(here) ? here : (exportMonths[0] ?? here);
+  });
+
   const exportRows = React.useMemo(
     () =>
-      sessions.map((s) => [
-        formatThaiDate(s.dateISO),
-        s.timeLabel,
-        s.patientFull,
-        s.employeeFull,
-        s.program ?? "",
-        s.kind === "assessment" ? "ประเมิน" : "ฝึก",
-        SESSION_STATUS_LABEL[s.status] ?? s.status,
-        s.isSpecial ? "ใช่" : "",
-        s.isSpecial && s.specialAmount ? s.specialAmount : "",
-        s.address ?? "",
-      ]),
-    [sessions],
+      sessions
+        .filter((s) => exportMonth === "all" || s.dateISO.slice(0, 7) === exportMonth)
+        .map((s) => [
+          formatThaiDate(s.dateISO),
+          s.timeLabel,
+          s.patientFull,
+          s.employeeFull,
+          s.program ?? "",
+          s.kind === "assessment" ? "ประเมิน" : "ฝึก",
+          SESSION_STATUS_LABEL[s.status] ?? s.status,
+          s.isSpecial ? "ใช่" : "",
+          s.isSpecial && s.specialAmount ? s.specialAmount : "",
+          s.address ?? "",
+        ]),
+    [sessions, exportMonth],
   );
 
   function openCreate(iso?: string) {
@@ -63,8 +76,19 @@ export function AssignBoard({
           <h1 className="font-display text-2xl font-bold text-navy">มอบหมายงาน</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Select
+            value={exportMonth}
+            onChange={(e) => setExportMonth(e.target.value)}
+            aria-label="เดือนที่จะ Export"
+            className="w-auto"
+          >
+            {exportMonths.map((m) => (
+              <option key={m} value={m}>{formatThaiMonth(m)}</option>
+            ))}
+            <option value="all">ทุกเดือน</option>
+          </Select>
           <ExportButton
-            filename={`มอบหมายงาน-${sessions[0]?.dateISO?.slice(0, 7) ?? "ทั้งหมด"}`}
+            filename={`มอบหมายงาน-${exportMonth === "all" ? "ทุกเดือน" : formatThaiMonth(exportMonth).replace(" ", "-")}`}
             headers={["วันที่", "เวลา", "ผู้รับบริการ", "พนักงาน", "โปรแกรม", "ประเภท", "สถานะ", "เคสพิเศษ", "ค่าเคสพิเศษ", "ที่อยู่"]}
             rows={exportRows}
           />
