@@ -223,11 +223,22 @@ export function ReportFormShell({
   }
 
   if (done) {
+    // Saving this form never flips the session itself to "จบเคส" (saveReport()
+    // only writes the `reports` row) — that happens later via a separate
+    // check-out + "จบเคส" button on the session page. Claiming it here misled
+    // employees into thinking the case was already closed (client 28 ส.ค. 2569).
     return (
       <div className="px-[var(--gutter-page)] py-16 text-center">
         <CheckCircle2 className="mx-auto h-12 w-12 text-teal" />
-        <h1 className="mt-3 font-display text-xl font-bold text-navy">บันทึกแล้ว · จบเคส</h1>
-        <Link href={backHref}><Button className="mt-5">กลับ</Button></Link>
+        <h1 className="mt-3 font-display text-xl font-bold text-navy">บันทึกแบบฟอร์มแล้ว</h1>
+        {requiresCheckin && (
+          <p className="mt-2 text-sm text-muted">
+            ขั้นตอนต่อไป: กด &ldquo;เช็คเอาท์&rdquo; แล้วกด &ldquo;จบเคส&rdquo; ที่หน้าเวร
+          </p>
+        )}
+        <Link href={backHref}>
+          <Button className="mt-5">{requiresCheckin ? "ไปหน้าเวร" : "กลับ"}</Button>
+        </Link>
       </div>
     );
   }
