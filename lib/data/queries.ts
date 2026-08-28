@@ -127,6 +127,7 @@ export interface SessionDetail {
   courseTotal: number;
   status: SessionStatus;
   kind: "assessment" | "treatment";
+  hasCheckIn: boolean;
   hasCheckOut: boolean;
   hasFiledFollowup: boolean;
 }
@@ -165,14 +166,15 @@ export async function getSessionDetail(id: string): Promise<SessionDetail | null
   }>(data);
   if (!s) return null;
 
-  // Has this visit been checked out? The daily report may not close the case
-  // before it has (see the card on the session page).
-  const { data: co } = await supabase
+  // Both check events in one round-trip (unique(session_id, kind) → at most two
+  // rows). check_out: the daily report may not close the case before it has (see
+  // the card on the session page). check_in: the assessment forms gate saving on
+  // it, so their badge has to read the real row, not a hardcoded reminder.
+  const { data: events } = await supabase
     .from("check_ins")
-    .select("id")
-    .eq("session_id", id)
-    .eq("kind", "check_out")
-    .maybeSingle();
+    .select("kind")
+    .eq("session_id", id);
+  const kinds = ((events as { kind: string }[] | null) ?? []).map((e) => e.kind);
 
   // Is the daily report already filed? Its author cannot see it any more
   // (vanish-on-save), so this needs the service-role read — without it the form
@@ -213,7 +215,8 @@ export async function getSessionDetail(id: string): Promise<SessionDetail | null
     courseTotal: total,
     status: s.status,
     kind: s.kind,
-    hasCheckOut: co != null,
+    hasCheckIn: kinds.includes("check_in"),
+    hasCheckOut: kinds.includes("check_out"),
     hasFiledFollowup: (followupCount ?? 0) > 0,
   };
 }

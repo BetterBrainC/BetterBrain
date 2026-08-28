@@ -20,6 +20,8 @@ type FormProps = {
   sessionId: string;
   /** The author's saved draft for this report, restored into the form on mount. */
   draft?: ReportDraft | null;
+  /** Whether this visit already has a check-in — the assessment forms gate on it. */
+  hasCheckIn?: boolean;
 };
 
 
@@ -111,7 +113,7 @@ const SWALLOW_EVAL = [
 const SWALLOW_REFLEXES = ["Cough reflex", "Gag reflex", "Bite reflex", "Swallow reflex"];
 
 // ── Swallowing Assessment ─────────────────────────────────────────────────
-export function SwallowingForm({ patientName, backHref, sessionId, draft }: FormProps) {
+export function SwallowingForm({ patientName, backHref, sessionId, draft, hasCheckIn }: FormProps) {
   return (
     <ReportFormShell
       title="Swallowing Assessment"
@@ -121,6 +123,7 @@ export function SwallowingForm({ patientName, backHref, sessionId, draft }: Form
       draft={draft}
       reportType="assessment_swallow"
       requiresCheckin
+      hasCheckIn={hasCheckIn}
     >
       <ReportSection title="ข้อมูลทั่วไป">
         <Field label="Diagnosis"><Textarea name="diagnosis" /></Field>
@@ -182,7 +185,7 @@ export function SwallowingForm({ patientName, backHref, sessionId, draft }: Form
 }
 
 // ── Hand Function Assessment ──────────────────────────────────────────────
-export function HandForm({ patientName, backHref, sessionId, draft }: FormProps) {
+export function HandForm({ patientName, backHref, sessionId, draft, hasCheckIn }: FormProps) {
   return (
     <ReportFormShell
       title="Hand Function Assessment"
@@ -192,6 +195,7 @@ export function HandForm({ patientName, backHref, sessionId, draft }: FormProps)
       draft={draft}
       reportType="assessment_hand"
       requiresCheckin
+      hasCheckIn={hasCheckIn}
     >
       <ReportSection title="ข้อมูลทั่วไป">
         <Field label="Diagnosis"><Textarea name="diagnosis" /></Field>

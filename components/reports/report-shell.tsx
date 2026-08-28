@@ -76,6 +76,7 @@ export function ReportFormShell({
   sessionId,
   reportType,
   requiresCheckin = false,
+  hasCheckIn = false,
   submitLabel = "บันทึก & จบเคส",
   draft = null,
   children,
@@ -86,6 +87,9 @@ export function ReportFormShell({
   sessionId: string;
   reportType: ReportType;
   requiresCheckin?: boolean;
+  /** Real state of the visit's check-in row — the gate in saveReport() reads the
+   *  same row, so the badge must follow it and not stand as a fixed reminder. */
+  hasCheckIn?: boolean;
   submitLabel?: string;
   draft?: ReportDraft | null;
   children: React.ReactNode;
@@ -239,9 +243,12 @@ export function ReportFormShell({
           {patientName} · <ThaiDate value={new Date()} />
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          {requiresCheckin && (
-            <Badge tone="info">ต้องเช็คอินก่อนจึงจะบันทึกได้</Badge>
-          )}
+          {requiresCheckin &&
+            (hasCheckIn ? (
+              <Badge tone="completed">เช็คอินแล้ว · บันทึกได้</Badge>
+            ) : (
+              <Badge tone="nocheckin">ต้องเช็คอินก่อนจึงจะบันทึกได้</Badge>
+            ))}
           {draftId && <Badge tone="late">ร่าง</Badge>}
         </div>
       </header>

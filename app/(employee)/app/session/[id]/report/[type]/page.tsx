@@ -38,6 +38,7 @@ export default async function ReportPage({
     backHref: `/app/session/${id}`,
     sessionId: id,
     draft,
+    hasCheckIn: session.hasCheckIn,
   };
 
   switch (type as ReportType) {
