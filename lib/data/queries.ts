@@ -3,6 +3,7 @@ import { shortEmployeeName } from "@/lib/data/names";
 import { THAI_MONTHS_FULL } from "@/lib/date/buddhist";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAll, fetchAllIn } from "@/lib/supabase/fetch-all";
+import { calendarMonthWindow, isMonthKey, monthsBetween } from "@/lib/schedule/calendar-window";
 import { getCurrentUser } from "@/lib/auth";
 import { formatThaiTime, formatThaiClock, formatThaiDateTime, formatThaiDate } from "@/lib/date/buddhist";
 import { parseExerciseItems, type ExerciseGuideItem } from "@/lib/content/exercise-guide";
@@ -1125,22 +1126,24 @@ export interface CalendarSession {
 }
 
 /**
- * All sessions for the scheduling calendar (client navigates months locally).
+ * Calendar sessions dated within [range.from, range.to] (inclusive), or every
+ * session when no range is given (the "ทุกเดือน" export only).
  *
- * Paged past the 1,000-row cap. The old `.limit(2000)` was cut at 1,000 by
- * PostgREST, and because it sorts oldest first, the newest months, the ones
- * staff actually schedule, were the ones that dropped off the calendar.
+ * The calendars ask for one month at a time (see calendarMonthWindow), so the
+ * page stays fast however long the clinic's history gets. Paged past the
+ * 1,000-row cap either way.
  */
-export async function getCalendarSessions(): Promise<CalendarSession[]> {
+export async function getCalendarSessions(
+  range?: { from: string; to: string },
+): Promise<CalendarSession[]> {
   const supabase = await createClient();
-  const { data } = await fetchAll((from, to) =>
-    supabase
+  const { data } = await fetchAll((from, to) => {
+    let q = supabase
       .from("schedule_sessions")
-      .select("id, scheduled_date, scheduled_start, scheduled_end, status, kind, is_special_case, special_amount, patients(full_name, training_program, address, home_lat, home_lng, map_url), employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
-      .order("scheduled_start")
-      .order("id")
-      .range(from, to),
-  );
+      .select("id, scheduled_date, scheduled_start, scheduled_end, status, kind, is_special_case, special_amount, patients(full_name, training_program, address, home_lat, home_lng, map_url), employee:profiles!schedule_sessions_employee_id_fkey(full_name)");
+    if (range) q = q.gte("scheduled_date", range.from).lte("scheduled_date", range.to);
+    return q.order("scheduled_start").order("id").range(from, to);
+  });
   return rows<{
     id: string; scheduled_date: string; scheduled_start: string; scheduled_end: string | null;
     status: SessionStatus; kind: "assessment" | "treatment"; is_special_case: boolean; special_amount: number | null;
@@ -1169,6 +1172,33 @@ export async function getCalendarSessions(): Promise<CalendarSession[]> {
       specialAmount: s.special_amount,
     };
   });
+}
+
+/** One month of the calendar: the month ± one week (see calendarMonthWindow). */
+export async function getCalendarMonth(month: string): Promise<CalendarSession[]> {
+  if (!isMonthKey(month)) return [];
+  return getCalendarSessions(calendarMonthWindow(month));
+}
+
+/**
+ * Months from the first to the last booked session, newest first. This feeds
+ * the export month picker. It costs two one-row reads instead of loading the
+ * whole schedule to see which months have cases.
+ */
+export async function getSessionMonths(): Promise<string[]> {
+  const supabase = await createClient();
+  const edge = (ascending: boolean) =>
+    supabase
+      .from("schedule_sessions")
+      .select("scheduled_date")
+      .order("scheduled_date", { ascending })
+      .limit(1)
+      .maybeSingle();
+  const [{ data: first }, { data: last }] = await Promise.all([edge(true), edge(false)]);
+  const a = one<{ scheduled_date: string }>(first)?.scheduled_date;
+  const b = one<{ scheduled_date: string }>(last)?.scheduled_date;
+  if (!a || !b) return [];
+  return monthsBetween(a.slice(0, 7), b.slice(0, 7));
 }
 
 export interface RelativePortalSession {
@@ -2192,23 +2222,43 @@ export async function getPatientStats(): Promise<PatientStatsData> {
 }
 
 /**
- * Raw (date, recipient) pairs from the schedule, so the patients-page chart can
- * bucket "จำนวนผู้รับบริการ" by day / month / year on the client (distinct
- * recipients served per period). Paged past the 1,000-row cap.
+ * "จำนวนผู้รับบริการ" for one calendar year: distinct recipients with a session,
+ * keyed by bucket. "YYYY" is the whole year, "YYYY-MM" each month and
+ * "YYYY-MM-DD" each day. At most 1 + 12 + 366 keys, whatever the table size.
+ *
+ * The database counts them (public.recipient_counts, migration 0021). Until that
+ * migration is applied, it falls back to reading that one year's sessions and
+ * counting here. That is still bounded to a year, not the whole history.
  */
-export async function getRecipientTimeSeries(): Promise<{ dateISO: string; patientId: string }[]> {
+export async function getRecipientCounts(year: number): Promise<Record<string, number>> {
+  if (!Number.isInteger(year) || year < 2000 || year > 2200) return {};
   const supabase = await createClient();
-  const { data } = await fetchAll((from, to) =>
+  const { data, error } = await supabase.rpc("recipient_counts", { p_year: year });
+  if (!error) {
+    const out: Record<string, number> = {};
+    for (const r of rows<{ bucket: string; recipients: number }>(data)) out[r.bucket] = Number(r.recipients);
+    return out;
+  }
+
+  const { data: sData } = await fetchAll((from, to) =>
     supabase
       .from("schedule_sessions")
       .select("scheduled_date, patient_id")
-      .order("scheduled_date", { ascending: true })
+      .gte("scheduled_date", `${year}-01-01`)
+      .lte("scheduled_date", `${year}-12-31`)
+      .not("patient_id", "is", null)
       .order("id")
       .range(from, to),
   );
-  return rows<{ scheduled_date: string; patient_id: string | null }>(data)
-    .filter((r) => !!r.patient_id)
-    .map((r) => ({ dateISO: r.scheduled_date, patientId: r.patient_id as string }));
+  const sets = new Map<string, Set<string>>();
+  for (const r of rows<{ scheduled_date: string; patient_id: string }>(sData)) {
+    for (const key of [r.scheduled_date.slice(0, 4), r.scheduled_date.slice(0, 7), r.scheduled_date]) {
+      const set = sets.get(key) ?? new Set<string>();
+      set.add(r.patient_id);
+      sets.set(key, set);
+    }
+  }
+  return Object.fromEntries([...sets].map(([k, v]) => [k, v.size]));
 }
 
 // ── settings ────────────────────────────────────────────────────────────

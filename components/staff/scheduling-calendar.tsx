@@ -12,6 +12,7 @@ import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
 import { markSessionSkipped, updateSessionSpecial, substituteSession, rescheduleSession, deleteSession } from "@/actions/scheduling";
 import { APPOINTMENT_SLOTS } from "@/lib/constants/slots";
 import type { CalendarSession } from "@/lib/data/queries";
+import { useMonthSessions } from "@/lib/schedule/use-month-sessions";
 
 type EmpOpt = { id: string; name: string; code: string | null };
 const RESCHEDULE_SLOTS = APPOINTMENT_SLOTS;
@@ -322,17 +323,21 @@ function VisitDetailSheet({ session, employees, onClose }: { session: CalendarSe
 }
 
 export function SchedulingCalendar({
-  sessions,
+  initialSessions,
+  initialMonth,
   employees,
   onCreateForDate,
 }: {
-  sessions: CalendarSession[];
+  /** Server-rendered window for `initialMonth`; other months load on demand. */
+  initialSessions: CalendarSession[];
+  initialMonth: string;
   employees: EmpOpt[];
   onCreateForDate?: (iso: string) => void;
 }) {
   const todayISO = React.useMemo(bangkokTodayISO, []);
   const [view, setView] = React.useState<View>("month");
   const [cursor, setCursor] = React.useState<Date>(() => isoToDate(todayISO));
+  const { sessions, loading, failed } = useMonthSessions(initialSessions, initialMonth, cursor);
   const [selected, setSelected] = React.useState<CalendarSession | null>(null);
   const [detailDay, setDetailDay] = React.useState<string>(todayISO);
 
@@ -453,7 +458,9 @@ export function SchedulingCalendar({
         </div>
       </Card>
 
-      <Card className="p-3">
+      <Card className="p-3" aria-busy={loading}>
+        {loading && <p className="pb-2 text-center text-sm text-muted" role="status">กำลังโหลดนัดหมาย…</p>}
+        {failed && <p className="pb-2 text-center text-sm text-danger-fg" role="alert">โหลดนัดหมายของเดือนนี้ไม่สำเร็จ ลองเปลี่ยนเดือนแล้วกลับมาใหม่</p>}
         {view === "month" && <MonthGrid cursor={cursor} byDay={byDay} todayISO={todayISO} detailDay={detailDay} onSelect={setSelected} onPickDay={setDetailDay} onCreateForDate={onCreateForDate} />}
         {view === "week" && <Agenda days={weekDays(cursor)} byDay={byDay} todayISO={todayISO} onSelect={setSelected} />}
         {view === "day" && <Agenda days={[cursor]} byDay={byDay} todayISO={todayISO} onSelect={setSelected} />}

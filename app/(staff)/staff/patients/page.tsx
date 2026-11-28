@@ -2,13 +2,15 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { PatientsTable } from "@/components/staff/patients-table";
 import { PatientCharts } from "@/components/staff/patient-charts";
-import { getPatients, getPatientStats, getRecipientTimeSeries } from "@/lib/data/queries";
+import { getPatients, getPatientStats, getRecipientCounts, bangkokToday } from "@/lib/data/queries";
 
 export default async function PatientsPage() {
-  const [patients, stats, series] = await Promise.all([
+  // The chart opens on this year; other years load when the user picks a date in them.
+  const year = Number(bangkokToday().slice(0, 4));
+  const [patients, stats, counts] = await Promise.all([
     getPatients(),
     getPatientStats(),
-    getRecipientTimeSeries(),
+    getRecipientCounts(year),
   ]);
   return (
     <div className="space-y-5">
@@ -20,7 +22,7 @@ export default async function PatientsPage() {
           <Button>+ เพิ่มผู้รับบริการ</Button>
         </Link>
       </header>
-      <PatientCharts stats={stats} series={series} />
+      <PatientCharts stats={stats} counts={counts} countsYear={year} />
       <PatientsTable patients={patients} />
     </div>
   );

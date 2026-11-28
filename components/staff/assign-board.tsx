@@ -9,6 +9,7 @@ import { ExportButton } from "@/components/staff/export-button";
 import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
 import { formatThaiDate, formatThaiMonth, bangkokMonthNow } from "@/lib/date/buddhist";
 import { Select } from "@/components/ui/field";
+import { loadSessionsForExport } from "@/actions/calendar";
 import type { CalendarSession } from "@/lib/data/queries";
 
 type Opt = { id: string; name: string };
@@ -22,11 +23,17 @@ type SessionOpt = { id: string; label: string };
  */
 export function AssignBoard({
   sessions,
+  month,
+  exportMonths,
   patients,
   employees,
   upcoming,
 }: {
+  /** Server-rendered calendar window for `month`. */
   sessions: CalendarSession[];
+  month: string;
+  /** Months from the first to the last booked session, newest first. */
+  exportMonths: string[];
   patients: Opt[];
   employees: EmpOpt[];
   upcoming: SessionOpt[];
@@ -34,22 +41,17 @@ export function AssignBoard({
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [assignDate, setAssignDate] = React.useState<string | undefined>(undefined);
 
-  // Months that actually hold cases, newest first — the page loads every session,
-  // so an unfiltered export was the whole history (client 21 ส.ค. 2569).
-  const exportMonths = React.useMemo(
-    () => [...new Set(sessions.map((s) => s.dateISO.slice(0, 7)))].sort().reverse(),
-    [sessions],
-  );
+  // Export one month by default; "ทุกเดือน" is the whole history (client 21 ส.ค. 2569).
+  // The rows are read only when the button is pressed, so the page never loads
+  // the full schedule up front.
   const [exportMonth, setExportMonth] = React.useState(() => {
     const here = bangkokMonthNow();
     return exportMonths.includes(here) ? here : (exportMonths[0] ?? here);
   });
 
-  const exportRows = React.useMemo(
-    () =>
-      sessions
-        .filter((s) => exportMonth === "all" || s.dateISO.slice(0, 7) === exportMonth)
-        .map((s) => [
+  const getExportRows = React.useCallback(
+    async () =>
+      (await loadSessionsForExport(exportMonth)).map((s) => [
           formatThaiDate(s.dateISO),
           s.timeLabel,
           s.patientFull,
@@ -61,7 +63,7 @@ export function AssignBoard({
           s.isSpecial && s.specialAmount ? s.specialAmount : "",
           s.address ?? "",
         ]),
-    [sessions, exportMonth],
+    [exportMonth],
   );
 
   function openCreate(iso?: string) {
@@ -90,14 +92,14 @@ export function AssignBoard({
           <ExportButton
             filename={`มอบหมายงาน-${exportMonth === "all" ? "ทุกเดือน" : formatThaiMonth(exportMonth).replace(" ", "-")}`}
             headers={["วันที่", "เวลา", "ผู้รับบริการ", "พนักงาน", "โปรแกรม", "ประเภท", "สถานะ", "เคสพิเศษ", "ค่าเคสพิเศษ", "ที่อยู่"]}
-            rows={exportRows}
+            getRows={getExportRows}
           />
           <SubstituteModal employees={employees} sessions={upcoming} />
           <Button onClick={() => openCreate()}>+ มอบหมายงาน</Button>
         </div>
       </header>
 
-      <SchedulingCalendar sessions={sessions} employees={employees} onCreateForDate={openCreate} />
+      <SchedulingCalendar initialSessions={sessions} initialMonth={month} employees={employees} onCreateForDate={openCreate} />
 
       <AssignModal
         patients={patients}

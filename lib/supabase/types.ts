@@ -1278,6 +1278,10 @@ export type Database = {
         }
         Returns: { template_id: string; questions: Json }[]
       }
+      recipient_counts: {
+        Args: { p_year: number }
+        Returns: { bucket: string; recipients: number }[]
+      }
       record_check_event: {
         Args: {
           p_distance_m: number

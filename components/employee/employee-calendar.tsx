@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ThaiDate } from "@/components/ui/thai-date";
 import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
 import type { CalendarSession } from "@/lib/data/queries";
+import { useMonthSessions } from "@/lib/schedule/use-month-sessions";
 
 type View = "month" | "week" | "day";
 type SessionStatus = CalendarSession["status"];
@@ -45,10 +46,18 @@ function weekDays(cursor: Date): Date[] {
 }
 
 /** Employee schedule: monthly calendar (month/week/day), tap a day → time-ordered cards → session. */
-export function EmployeeCalendar({ sessions }: { sessions: CalendarSession[] }) {
+export function EmployeeCalendar({
+  initialSessions,
+  initialMonth,
+}: {
+  /** Server-rendered window for `initialMonth`; other months load on demand. */
+  initialSessions: CalendarSession[];
+  initialMonth: string;
+}) {
   const todayISO = React.useMemo(bangkokTodayISO, []);
   const [view, setView] = React.useState<View>("month");
   const [cursor, setCursor] = React.useState<Date>(() => isoToDate(todayISO));
+  const { sessions, loading, failed } = useMonthSessions(initialSessions, initialMonth, cursor);
   const [day, setDay] = React.useState<string>(todayISO);
 
   const byDay = React.useMemo(() => {
@@ -96,6 +105,9 @@ export function EmployeeCalendar({ sessions }: { sessions: CalendarSession[] }) 
             </button>
           ))}
         </div>
+
+        {loading && <p className="text-center text-sm text-muted" role="status">กำลังโหลดนัดหมาย…</p>}
+        {failed && <p className="text-center text-sm text-danger-fg" role="alert">โหลดนัดหมายของเดือนนี้ไม่สำเร็จ ลองเปลี่ยนเดือนแล้วกลับมาใหม่</p>}
 
         {view === "month" ? (
           <>

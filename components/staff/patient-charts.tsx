@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ThaiDateInput } from "@/components/ui/thai-date-input";
+import { loadRecipientCounts } from "@/actions/calendar";
 import type { PatientStatsData } from "@/lib/data/queries";
 
 const TOOLTIP_STYLE = { fontSize: 12, borderRadius: 8, border: "1px solid var(--border)" } as const;
@@ -24,15 +25,9 @@ const TICK = { fontSize: 11, fill: "#6B7280" } as const;
 const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const pad = (n: number) => String(n).padStart(2, "0");
 
-type Series = { dateISO: string; patientId: string }[];
+/** Distinct recipients per bucket ("YYYY" / "YYYY-MM" / "YYYY-MM-DD") for one year, counted in the DB. */
+type Counts = Record<string, number>;
 type Granularity = "day" | "month" | "year";
-
-/** Distinct recipients whose ISO date matches a prefix (YYYY / YYYY-MM / YYYY-MM-DD). */
-function distinctByPrefix(series: Series, prefix: string): number {
-  const set = new Set<string>();
-  for (const r of series) if (r.dateISO.startsWith(prefix)) set.add(r.patientId);
-  return set.size;
-}
 
 /** Diagnosis breakdown — horizontal bars, each in its own --dx identity colour. */
 function DiagnosisChart({ diagnosis }: { diagnosis: PatientStatsData["diagnosis"] }) {
@@ -67,8 +62,12 @@ function DiagnosisChart({ diagnosis }: { diagnosis: PatientStatsData["diagnosis"
   );
 }
 
-/** จำนวนผู้รับบริการ by day / month / year — default today, changeable filter. */
-function RecipientTimeSeries({ series }: { series: Series }) {
+/**
+ * จำนวนผู้รับบริการ by day / month / year — default today, changeable filter.
+ * The database counts one year at a time. Picking a date in another year loads
+ * that year's counts, so the page never downloads the whole schedule.
+ */
+function RecipientTimeSeries({ initialCounts, initialYear }: { initialCounts: Counts; initialYear: number }) {
   const todayISO = React.useMemo(
     () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date()),
     [],
@@ -80,18 +79,41 @@ function RecipientTimeSeries({ series }: { series: Series }) {
   const year = y || Number(todayISO.slice(0, 4));
   const month = m || 1;
 
+  const [byYear, setByYear] = React.useState<Record<number, Counts>>(() => ({ [initialYear]: initialCounts }));
+  React.useEffect(() => {
+    setByYear({ [initialYear]: initialCounts });
+  }, [initialCounts, initialYear]);
+  const counts = byYear[year];
+  React.useEffect(() => {
+    if (counts) return;
+    let alive = true;
+    loadRecipientCounts(year)
+      .then((c) => {
+        if (alive) setByYear((prev) => ({ ...prev, [year]: c }));
+      })
+      .catch(() => {
+        if (alive) setByYear((prev) => ({ ...prev, [year]: {} }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [year, counts]);
+  const loading = !counts;
+
   const { data, total, dayValue } = React.useMemo(() => {
+    const c = counts ?? {};
+    const at = (key: string) => c[key] ?? 0;
     if (gran === "year") {
-      const d = THAI_MONTHS_SHORT.map((label, i) => ({ label, value: distinctByPrefix(series, `${year}-${pad(i + 1)}`) }));
-      return { data: d, total: distinctByPrefix(series, `${year}`), dayValue: 0 };
+      const d = THAI_MONTHS_SHORT.map((label, i) => ({ label, value: at(`${year}-${pad(i + 1)}`) }));
+      return { data: d, total: at(`${year}`), dayValue: 0 };
     }
     if (gran === "month") {
       const days = new Date(year, month, 0).getDate();
-      const d = Array.from({ length: days }, (_, i) => ({ label: String(i + 1), value: distinctByPrefix(series, `${year}-${pad(month)}-${pad(i + 1)}`) }));
-      return { data: d, total: distinctByPrefix(series, `${year}-${pad(month)}`), dayValue: 0 };
+      const d = Array.from({ length: days }, (_, i) => ({ label: String(i + 1), value: at(`${year}-${pad(month)}-${pad(i + 1)}`) }));
+      return { data: d, total: at(`${year}-${pad(month)}`), dayValue: 0 };
     }
-    return { data: [], total: 0, dayValue: distinctByPrefix(series, date) };
-  }, [series, gran, year, month, date]);
+    return { data: [], total: 0, dayValue: at(date) };
+  }, [counts, gran, year, month, date]);
 
   const GRAN: { key: Granularity; label: string }[] = [
     { key: "day", label: "รายวัน" },
@@ -103,7 +125,8 @@ function RecipientTimeSeries({ series }: { series: Series }) {
     <Card className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="text-base">จำนวนผู้รับบริการ</CardTitle>
-        {gran !== "day" && (
+        {loading && <span className="text-sm text-muted" role="status">กำลังโหลด…</span>}
+        {!loading && gran !== "day" && (
           <span className="text-sm text-muted">รวม <span className="font-bold tabular-nums text-navy">{total}</span> ราย</span>
         )}
       </div>
@@ -172,15 +195,18 @@ function RepeatCourseMeter({ repeatCourse }: { repeatCourse: PatientStatsData["r
 /** Redesigned patients-page statistics: three mixed-form charts. */
 export function PatientCharts({
   stats,
-  series,
+  counts,
+  countsYear,
 }: {
   stats: PatientStatsData;
-  series: Series;
+  /** Distinct-recipient counts for `countsYear` (server-rendered). */
+  counts: Counts;
+  countsYear: number;
 }) {
   return (
     <div className="grid gap-4 lg:grid-cols-3">
       <div className="lg:col-span-2">
-        <RecipientTimeSeries series={series} />
+        <RecipientTimeSeries initialCounts={counts} initialYear={countsYear} />
       </div>
       <RepeatCourseMeter repeatCourse={stats.repeatCourse} />
       <div className="lg:col-span-3">
