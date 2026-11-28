@@ -32,18 +32,39 @@ const db = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_
 const SERVED = ["completed", "attended", "late"];
 const DEFAULT_SLOT_MS = 60 * 60 * 1000;
 
-const { data: sessions, error: sErr } = await db
-  .from("schedule_sessions")
-  .select("id, employee_id, status, scheduled_date, scheduled_start, scheduled_end")
-  .in("status", SERVED)
-  .limit(5000);
-if (sErr) throw sErr;
+// PostgREST cuts every response at 1,000 rows without saying so (a .limit()
+// above that is ignored). Page with .range() until a short page comes back, or
+// visits past the first 1,000 check-ins would look un-checked-out and get a
+// second check-out row.
+const PAGE = 1000;
+async function fetchAll(build) {
+  const out = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await build().range(from, from + PAGE - 1);
+    if (error) {
+      if (error.code === "PGRST103") break;
+      throw error;
+    }
+    out.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
 
-const { data: events, error: cErr } = await db
-  .from("check_ins")
-  .select("id, session_id, employee_id, kind, client_event_at, lat, lng, distance_m, within_geofence")
-  .limit(10000);
-if (cErr) throw cErr;
+const sessions = await fetchAll(() =>
+  db
+    .from("schedule_sessions")
+    .select("id, employee_id, status, scheduled_date, scheduled_start, scheduled_end")
+    .in("status", SERVED)
+    .order("id"),
+);
+
+const events = await fetchAll(() =>
+  db
+    .from("check_ins")
+    .select("id, session_id, employee_id, kind, client_event_at, lat, lng, distance_m, within_geofence")
+    .order("id"),
+);
 
 const checkIn = new Map();
 const checkedOut = new Set();
@@ -52,7 +73,7 @@ for (const e of events) {
   else if (e.kind === "check_out") checkedOut.add(e.session_id);
 }
 
-const { data: profiles } = await db.from("profiles").select("id, full_name");
+const profiles = await fetchAll(() => db.from("profiles").select("id, full_name").order("id"));
 const nameOf = new Map(profiles.map((p) => [p.id, p.full_name]));
 
 const plan = [];

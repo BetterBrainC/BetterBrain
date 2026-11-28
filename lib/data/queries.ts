@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { shortEmployeeName } from "@/lib/data/names";
 import { THAI_MONTHS_FULL } from "@/lib/date/buddhist";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { fetchAll, fetchAllIn } from "@/lib/supabase/fetch-all";
 import { getCurrentUser } from "@/lib/auth";
 import { formatThaiTime, formatThaiClock, formatThaiDateTime, formatThaiDate } from "@/lib/date/buddhist";
 import { parseExerciseItems, type ExerciseGuideItem } from "@/lib/content/exercise-guide";
@@ -245,14 +246,18 @@ export async function getPatients(): Promise<PatientRow[]> {
   const supabase = await createClient();
   // Only booked (ทำนัดแล้ว) recipients belong on the patients page; รอชำระเงิน /
   // รอทำนัด / ยกเลิกนัด live on the การทำนัด (bookings) page instead.
-  const { data } = await supabase
-    .from("patients")
-    .select("id, hn, full_name, age_years, training_program, diagnosis_category, status, created_at")
-    .eq("appointment_status", "booked")
-    // Patient ID (HN) high → low on every recipient list — client 30 ก.ค. 2569.
-    // created_at is the tiebreak for rows that have no HN yet.
-    .order("hn", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("patients")
+      .select("id, hn, full_name, age_years, training_program, diagnosis_category, status, created_at")
+      .eq("appointment_status", "booked")
+      // Patient ID (HN) high → low on every recipient list — client 30 ก.ค. 2569.
+      // created_at is the tiebreak for rows that have no HN yet.
+      .order("hn", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const patients = rows<{
     id: string; hn: string | null; full_name: string; age_years: number | null;
     training_program: string | null; diagnosis_category: Diagnosis | null; status: PatientStatus;
@@ -260,15 +265,27 @@ export async function getPatients(): Promise<PatientRow[]> {
   }>(data);
   if (patients.length === 0) return [];
 
-  const { data: cData } = await supabase
-    .from("courses")
-    .select("id, patient_id, total_sessions")
-    .in("patient_id", patients.map((p) => p.id));
+  const patientIds = patients.map((p) => p.id);
+  // Oldest → newest per patient, so the loop below keeps the latest course.
+  const { data: cData } = await fetchAllIn(patientIds, (ids, from, to) =>
+    supabase
+      .from("courses")
+      .select("id, patient_id, total_sessions")
+      .in("patient_id", ids)
+      .order("created_at")
+      .order("id")
+      .range(from, to),
+  );
   const courses = rows<{ id: string; patient_id: string; total_sessions: number }>(cData);
 
-  const { data: pData } = await supabase
-    .from("course_progress")
-    .select("course_id, used_sessions, total_sessions");
+  const { data: pData } = await fetchAllIn(courses.map((c) => c.id), (ids, from, to) =>
+    supabase
+      .from("course_progress")
+      .select("course_id, used_sessions, total_sessions")
+      .in("course_id", ids)
+      .order("course_id")
+      .range(from, to),
+  );
   const progress = rows<{ course_id: string; used_sessions: number; total_sessions: number }>(pData);
 
   const progByCourse = new Map(progress.map((r) => [r.course_id, r]));
@@ -282,11 +299,15 @@ export async function getPatients(): Promise<PatientRow[]> {
   }
 
   // จำนวนครั้งที่เข้าฝึก (visit) per recipient — client 30 ก.ค. 2569.
-  const { data: vData } = await supabase
-    .from("schedule_sessions")
-    .select("patient_id")
-    .in("patient_id", patients.map((p) => p.id))
-    .in("status", VISIT_STATUSES as unknown as string[]);
+  const { data: vData } = await fetchAllIn(patientIds, (ids, from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("patient_id")
+      .in("patient_id", ids)
+      .in("status", VISIT_STATUSES as unknown as string[])
+      .order("id")
+      .range(from, to),
+  );
   const visitsByPatient = new Map<string, number>();
   for (const v of rows<{ patient_id: string }>(vData)) {
     visitsByPatient.set(v.patient_id, (visitsByPatient.get(v.patient_id) ?? 0) + 1);
@@ -380,12 +401,16 @@ export async function getPatientDetail(id: string): Promise<{
     courses.find((c) => c.booked < (c.total_sessions ?? 0)) ?? courses[courses.length - 1] ?? null;
   const used = course ? (usedByCourse.get(course.id) ?? 0) : 0;
 
-  const { data: rData } = await supabase
-    .from("reports")
-    .select("id, report_type, report_date, status")
-    .eq("patient_id", id)
-    .not("status", "in", FILED_ONLY)
-    .order("report_date", { ascending: false });
+  const { data: rData } = await fetchAll((from, to) =>
+    supabase
+      .from("reports")
+      .select("id, report_type, report_date, status")
+      .eq("patient_id", id)
+      .not("status", "in", FILED_ONLY)
+      .order("report_date", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
 
   const { data: sData } = await supabase
     .from("schedule_sessions")
@@ -604,23 +629,29 @@ export async function getEmployeeWorkSummary(
   range?: { from?: string; to?: string },
 ): Promise<EmployeeWorkSummary[]> {
   const supabase = await createClient();
-  let q = supabase
-    .from("schedule_sessions")
-    .select("status, kind, patient_id, scheduled_start, scheduled_end, is_special_case, special_amount, substituted_from, employee:profiles!schedule_sessions_employee_id_fkey(id, full_name)")
-    .limit(5000);
-  if (range?.from) q = q.gte("scheduled_date", range.from);
-  if (range?.to) q = q.lte("scheduled_date", range.to);
+  // Every session in the window, paged: the "all" tab passes 1,000 rows quickly
+  // and a single select is silently cut there.
+  const sessionPage = (from: number, to: number) => {
+    let q = supabase
+      .from("schedule_sessions")
+      .select("status, kind, patient_id, scheduled_start, scheduled_end, is_special_case, special_amount, substituted_from, employee:profiles!schedule_sessions_employee_id_fkey(id, full_name)");
+    if (range?.from) q = q.gte("scheduled_date", range.from);
+    if (range?.to) q = q.lte("scheduled_date", range.to);
+    return q.order("id").range(from, to);
+  };
 
   // check-in/out events in the same Bangkok-local window → early-leave counts
   // (work hours come from the booked slot, see sessionWorkMs).
-  let cq = supabase
-    .from("check_ins")
-    .select("employee_id, session_id, kind, is_early, client_event_at")
-    .limit(10000);
-  if (range?.from) cq = cq.gte("client_event_at", `${range.from}T00:00:00+07:00`);
-  if (range?.to) cq = cq.lte("client_event_at", `${range.to}T23:59:59.999+07:00`);
+  const checkInPage = (from: number, to: number) => {
+    let cq = supabase
+      .from("check_ins")
+      .select("employee_id, session_id, kind, is_early, client_event_at");
+    if (range?.from) cq = cq.gte("client_event_at", `${range.from}T00:00:00+07:00`);
+    if (range?.to) cq = cq.lte("client_event_at", `${range.to}T23:59:59.999+07:00`);
+    return cq.order("id").range(from, to);
+  };
 
-  const [{ data }, { data: cData }] = await Promise.all([q, cq]);
+  const [{ data }, { data: cData }] = await Promise.all([fetchAll(sessionPage), fetchAll(checkInPage)]);
   const evs = rows<{
     status: SessionStatus; kind: "assessment" | "treatment";
     patient_id: string | null; scheduled_start: string | null; scheduled_end: string | null;
@@ -697,11 +728,15 @@ export async function getEmployeeWorkHours(
 ): Promise<{ totalHours: number; sessionCount: number }> {
   const supabase = await createClient();
   const monthStart = `${bangkokToday().slice(0, 8)}01`;
-  const { data } = await supabase
-    .from("schedule_sessions")
-    .select("status, scheduled_start, scheduled_end")
-    .eq("employee_id", employeeId)
-    .gte("scheduled_date", monthStart);
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("status, scheduled_start, scheduled_end")
+      .eq("employee_id", employeeId)
+      .gte("scheduled_date", monthStart)
+      .order("id")
+      .range(from, to),
+  );
   const evs = rows<{ status: string; scheduled_start: string | null; scheduled_end: string | null }>(data);
   let totalMs = 0;
   let sessionCount = 0;
@@ -727,14 +762,18 @@ export type BookingLite = {
  */
 export async function getBookings(): Promise<BookingLite[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("patients")
-    .select("id, hn, full_name, phone, address, appointment_status, created_at")
-    .in("appointment_status", ["awaiting_payment", "awaiting_appointment", "cancelled"])
-    // Patient ID high → low like every other recipient list (client 31 ก.ค. 2569);
-    // rows with no HN yet fall back to newest-first.
-    .order("hn", { ascending: false, nullsFirst: false })
-    .order("created_at", { ascending: false });
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("patients")
+      .select("id, hn, full_name, phone, address, appointment_status, created_at")
+      .in("appointment_status", ["awaiting_payment", "awaiting_appointment", "cancelled"])
+      // Patient ID high → low like every other recipient list (client 31 ก.ค. 2569);
+      // rows with no HN yet fall back to newest-first.
+      .order("hn", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const raw = rows<{
     id: string; hn: string | null; full_name: string; phone: string | null; address: string | null;
     appointment_status: Database["public"]["Enums"]["booking_status"]; created_at: string;
@@ -813,10 +852,14 @@ function diffChanges(
 
 export async function getCorrections(): Promise<CorrectionItem[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("correction_requests")
-    .select("id, reason, status, created_at, requested_changes, before_snapshot, employee:profiles!correction_requests_employee_id_fkey(full_name), session:schedule_sessions(scheduled_date, patients(full_name))")
-    .order("created_at", { ascending: false });
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("correction_requests")
+      .select("id, reason, status, created_at, requested_changes, before_snapshot, employee:profiles!correction_requests_employee_id_fkey(full_name), session:schedule_sessions(scheduled_date, patients(full_name))")
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   return rows<{
     id: string; reason: string; status: RequestStatus; created_at: string;
     requested_changes: Record<string, unknown> | null;
@@ -849,11 +892,15 @@ export async function getMyCorrections(): Promise<MyCorrection[]> {
   const u = await getCurrentUser();
   if (!u) return [];
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("correction_requests")
-    .select("id, reason, status, created_at, session:schedule_sessions(scheduled_date, patients(full_name))")
-    .eq("employee_id", u.id)
-    .order("created_at", { ascending: false });
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("correction_requests")
+      .select("id, reason, status, created_at, session:schedule_sessions(scheduled_date, patients(full_name))")
+      .eq("employee_id", u.id)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   return rows<{
     id: string; reason: string; status: RequestStatus; created_at: string;
     session: { scheduled_date: string | null; patients: { full_name: string | null } | null } | null;
@@ -926,11 +973,15 @@ export async function getDashboard(): Promise<DashboardData> {
   const supabase = await createClient();
   const today = bangkokToday();
 
-  const { data: tData } = await supabase
-    .from("schedule_sessions")
-    .select("patient_id, status, kind, scheduled_start, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name), check_ins(kind, is_early)")
-    .eq("scheduled_date", today)
-    .order("scheduled_start");
+  const { data: tData } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("patient_id, status, kind, scheduled_start, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name), check_ins(kind, is_early)")
+      .eq("scheduled_date", today)
+      .order("scheduled_start")
+      .order("id")
+      .range(from, to),
+  );
   const sessions = rows<{
     patient_id: string | null;
     status: SessionStatus; kind: "assessment" | "treatment" | null; scheduled_start: string | null;
@@ -951,11 +1002,15 @@ export async function getDashboard(): Promise<DashboardData> {
   const startISO = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(start);
-  const { data: seriesData } = await supabase
-    .from("schedule_sessions")
-    .select("scheduled_date, status")
-    .gte("scheduled_date", startISO)
-    .lte("scheduled_date", today);
+  const { data: seriesData } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("scheduled_date, status")
+      .gte("scheduled_date", startISO)
+      .lte("scheduled_date", today)
+      .order("id")
+      .range(from, to),
+  );
   const seriesRows = rows<{ scheduled_date: string; status: SessionStatus }>(seriesData);
   const byDate = new Map<string, { total: number; done: number }>();
   for (const r of seriesRows) {
@@ -1020,12 +1075,16 @@ export async function getMonthAssignments(
   const start = `${year}-${String(month0 + 1).padStart(2, "0")}-01`;
   const e = new Date(year, month0 + 1, 1);
   const end = `${e.getFullYear()}-${String(e.getMonth() + 1).padStart(2, "0")}-01`;
-  const { data } = await supabase
-    .from("schedule_sessions")
-    .select("scheduled_date, scheduled_start, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
-    .gte("scheduled_date", start)
-    .lt("scheduled_date", end)
-    .order("scheduled_start");
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("scheduled_date, scheduled_start, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
+      .gte("scheduled_date", start)
+      .lt("scheduled_date", end)
+      .order("scheduled_start")
+      .order("id")
+      .range(from, to),
+  );
   const list = rows<{
     scheduled_date: string; scheduled_start: string;
     patients: { full_name: string | null } | null;
@@ -1067,15 +1126,21 @@ export interface CalendarSession {
 
 /**
  * All sessions for the scheduling calendar (client navigates months locally).
- * Clinic scale is small; bounded to keep the payload sane.
+ *
+ * Paged past the 1,000-row cap. The old `.limit(2000)` was cut at 1,000 by
+ * PostgREST, and because it sorts oldest first, the newest months, the ones
+ * staff actually schedule, were the ones that dropped off the calendar.
  */
 export async function getCalendarSessions(): Promise<CalendarSession[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("schedule_sessions")
-    .select("id, scheduled_date, scheduled_start, scheduled_end, status, kind, is_special_case, special_amount, patients(full_name, training_program, address, home_lat, home_lng, map_url), employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
-    .order("scheduled_start")
-    .limit(2000);
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("id, scheduled_date, scheduled_start, scheduled_end, status, kind, is_special_case, special_amount, patients(full_name, training_program, address, home_lat, home_lng, map_url), employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
+      .order("scheduled_start")
+      .order("id")
+      .range(from, to),
+  );
   return rows<{
     id: string; scheduled_date: string; scheduled_start: string; scheduled_end: string | null;
     status: SessionStatus; kind: "assessment" | "treatment"; is_special_case: boolean; special_amount: number | null;
@@ -1213,13 +1278,17 @@ export async function getRelativePortal(
     therapist: s.employee?.full_name ?? "—",
   }));
 
-  // All sessions (bounded) for the portal month calendar.
-  const { data: allData } = await admin
-    .from("schedule_sessions")
-    .select("scheduled_date, scheduled_start, status, employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
-    .eq("patient_id", patient.id)
-    .order("scheduled_start")
-    .limit(400);
+  // All sessions for the portal month calendar. A fixed limit sorted oldest
+  // first would drop the newest months, so page through all of them.
+  const { data: allData } = await fetchAll((from, to) =>
+    admin
+      .from("schedule_sessions")
+      .select("scheduled_date, scheduled_start, status, employee:profiles!schedule_sessions_employee_id_fkey(full_name)")
+      .eq("patient_id", patient.id)
+      .order("scheduled_start")
+      .order("id")
+      .range(from, to),
+  );
   const sessions = rows<{
     scheduled_date: string; scheduled_start: string; status: SessionStatus;
     employee: { full_name: string | null } | null;
@@ -1361,19 +1430,28 @@ export interface RelativeManageData {
 export async function getRelativeManage(): Promise<RelativeManageData> {
   const admin = createAdminClient();
 
-  const { data: pData } = await admin
-    .from("patients")
-    .select("id, full_name, hn, training_program, appointment_status")
-    .order("full_name");
+  const { data: pData } = await fetchAll((from, to) =>
+    admin
+      .from("patients")
+      .select("id, full_name, hn, training_program, appointment_status")
+      .eq("appointment_status", "booked")
+      .order("full_name")
+      .order("id")
+      .range(from, to),
+  );
   const active = rows<{
     id: string; full_name: string; hn: string | null; training_program: string | null; appointment_status: string;
-  }>(pData).filter((p) => p.appointment_status === "booked");
+  }>(pData);
 
-  const { data: raData } = await admin
-    .from("relative_access")
-    .select("patient_id, access_token, show_followup, show_summary, expires_at")
-    .eq("revoked", false)
-    .order("created_at", { ascending: false });
+  const { data: raData } = await fetchAll((from, to) =>
+    admin
+      .from("relative_access")
+      .select("patient_id, access_token, show_followup, show_summary, expires_at")
+      .eq("revoked", false)
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const raMap = new Map<string, { token: string | null; showFollowup: boolean; showSummary: boolean }>();
   for (const r of rows<{
     patient_id: string; access_token: string; show_followup: boolean; show_summary: boolean; expires_at: string | null;
@@ -1440,7 +1518,14 @@ export async function getTrainingPrograms(): Promise<string[]> {
   const admin = createAdminClient();
   const [{ data: setData }, { data: pData }] = await Promise.all([
     admin.from("settings").select("extra").eq("id", 1).maybeSingle(),
-    admin.from("patients").select("training_program").eq("appointment_status", "booked"),
+    fetchAll((from, to) =>
+      admin
+        .from("patients")
+        .select("training_program")
+        .eq("appointment_status", "booked")
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   const extra = (one<{ extra: Record<string, unknown> }>(setData)?.extra ?? {}) as Record<string, unknown>;
   const managed = Array.isArray(extra.training_programs) ? extra.training_programs : [];
@@ -1544,12 +1629,15 @@ export async function getMeasurementResults(): Promise<{
   employee: EmployeeKpiResult[];
 }> {
   const supabase = await createClient();
-  const { data: pData } = await supabase
-    .from("kpi_evaluations")
-    .select("id, fois_level, barthel_index, function_checklist, answers, evaluated_on, patients(full_name)")
-    .eq("target", "patient")
-    .order("evaluated_on", { ascending: false })
-    .limit(200);
+  const { data: pData } = await fetchAll((from, to) =>
+    supabase
+      .from("kpi_evaluations")
+      .select("id, fois_level, barthel_index, function_checklist, answers, evaluated_on, patients(full_name)")
+      .eq("target", "patient")
+      .order("evaluated_on", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const patient = rows<{
     id: string; fois_level: string | null; barthel_index: number | null;
     function_checklist: Record<string, boolean> | null; answers: { fim?: number | null } | null;
@@ -1567,12 +1655,15 @@ export async function getMeasurementResults(): Promise<{
     };
   });
 
-  const { data: eData } = await supabase
-    .from("kpi_evaluations")
-    .select("id, employee_kpi_kind, score, period_year, evaluated_on, answers, employee:profiles!kpi_evaluations_employee_id_fkey(full_name)")
-    .eq("target", "employee")
-    .order("evaluated_on", { ascending: false })
-    .limit(200);
+  const { data: eData } = await fetchAll((from, to) =>
+    supabase
+      .from("kpi_evaluations")
+      .select("id, employee_kpi_kind, score, period_year, evaluated_on, answers, employee:profiles!kpi_evaluations_employee_id_fkey(full_name)")
+      .eq("target", "employee")
+      .order("evaluated_on", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const employee = rows<{
     id: string; employee_kpi_kind: "knowledge" | "stress" | null; score: number | null;
     period_year: number | null; evaluated_on: string; answers: { mood?: number | string | null } | null;
@@ -1635,10 +1726,14 @@ export async function getEmployeeKpiQuestions(
 /** Patients the current employee may access (RLS-filtered) — for the KPI picker. */
 export async function getMyAssignedPatients(): Promise<{ id: string; name: string }[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("patients")
-    .select("id, full_name")
-    .order("full_name");
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("patients")
+      .select("id, full_name")
+      .order("full_name")
+      .order("id")
+      .range(from, to),
+  );
   return rows<{ id: string; full_name: string }>(data).map((p) => ({ id: p.id, name: p.full_name }));
 }
 
@@ -1876,12 +1971,17 @@ export interface ReportPatientRow {
 /** Unique recipients that have any report, with per-recipient report tallies. */
 export async function getReportPatients(): Promise<ReportPatientRow[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("reports")
-    .select("report_type, report_date, status, patient_id, patients(full_name, hn)")
-    .not("status", "in", FILED_ONLY)
-    .order("report_date", { ascending: false })
-    .limit(1000);
+  // Every filed report, paged: the tallies below are wrong the moment one
+  // select is cut at 1,000 rows.
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("reports")
+      .select("report_type, report_date, status, patient_id, patients(full_name, hn)")
+      .not("status", "in", FILED_ONLY)
+      .order("report_date", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const raw = rows<{
     report_type: string; report_date: string; status: string; patient_id: string | null;
     patients: { full_name: string | null; hn: string | null } | null;
@@ -1934,16 +2034,19 @@ export async function getPatientAssessmentHistory(patientId: string): Promise<Pa
   const p = one<{ full_name: string | null; hn: string | null }>(pData);
   if (!p) return null;
 
-  const { data: rData } = await supabase
-    .from("reports")
-    .select("id, report_type, report_date, status, payload, created_at")
-    .eq("patient_id", patientId)
-    .not("status", "in", FILED_ONLY)
-    // Newest saved report always first — created_at breaks same-day ties
-    // (client 30 ก.ค. 2569: "บันทึกล่าสุดให้แสดงบนสุดเสมอ").
-    .order("report_date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .limit(300);
+  const { data: rData } = await fetchAll((from, to) =>
+    supabase
+      .from("reports")
+      .select("id, report_type, report_date, status, payload, created_at")
+      .eq("patient_id", patientId)
+      .not("status", "in", FILED_ONLY)
+      // Newest saved report always first — created_at breaks same-day ties
+      // (client 30 ก.ค. 2569: "บันทึกล่าสุดให้แสดงบนสุดเสมอ").
+      .order("report_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(from, to),
+  );
   const rawReports = rows<{ id: string; report_type: string; report_date: string; status: string; payload: unknown }>(rData);
   const reports = rawReports.map((r) => ({
     id: r.id,
@@ -1964,13 +2067,16 @@ export async function getPatientAssessmentHistory(patientId: string): Promise<Pa
     })
     .filter((x): x is { dateISO: string; fois: number; barthel: null; fim: null; functionItems: string[] } => x !== null);
 
-  const { data: kData } = await supabase
-    .from("kpi_evaluations")
-    .select("fois_level, barthel_index, function_checklist, answers, evaluated_on")
-    .eq("target", "patient")
-    .eq("patient_id", patientId)
-    .order("evaluated_on", { ascending: true })
-    .limit(300);
+  const { data: kData } = await fetchAll((from, to) =>
+    supabase
+      .from("kpi_evaluations")
+      .select("fois_level, barthel_index, function_checklist, answers, evaluated_on")
+      .eq("target", "patient")
+      .eq("patient_id", patientId)
+      .order("evaluated_on", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
   const kpi = rows<{
     fois_level: string | null; barthel_index: number | null;
     function_checklist: Record<string, boolean> | null; answers: { fim?: number | null } | null;
@@ -2026,10 +2132,14 @@ export async function getPatientStats(): Promise<PatientStatsData> {
   const today = bangkokToday();
   const year = Number(today.slice(0, 4));
 
-  const { data: dxData } = await supabase
-    .from("patients")
-    .select("diagnosis_category")
-    .eq("appointment_status", "booked");
+  const { data: dxData } = await fetchAll((from, to) =>
+    supabase
+      .from("patients")
+      .select("diagnosis_category")
+      .eq("appointment_status", "booked")
+      .order("id")
+      .range(from, to),
+  );
   const dx = rows<{ diagnosis_category: Diagnosis | null }>(dxData);
   const counts = new Map<Diagnosis, number>();
   for (const r of dx) {
@@ -2041,12 +2151,15 @@ export async function getPatientStats(): Promise<PatientStatsData> {
     count: counts.get(k) ?? 0,
   }));
 
-  const { data: sData } = await supabase
-    .from("schedule_sessions")
-    .select("scheduled_date, status")
-    .gte("scheduled_date", `${year}-01-01`)
-    .lte("scheduled_date", `${year}-12-31`)
-    .limit(10000);
+  const { data: sData } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("scheduled_date, status")
+      .gte("scheduled_date", `${year}-01-01`)
+      .lte("scheduled_date", `${year}-12-31`)
+      .order("id")
+      .range(from, to),
+  );
   const sessions = rows<{ scheduled_date: string; status: SessionStatus }>(sData);
   const byMonth = Array.from({ length: 12 }, () => ({ total: 0, done: 0 }));
   for (const s of sessions) {
@@ -2058,7 +2171,9 @@ export async function getPatientStats(): Promise<PatientStatsData> {
   const monthly = byMonth.map((m, i) => ({ label: THAI_MONTHS_FULL[i] ?? "", total: m.total, done: m.done }));
 
   // Repeat course purchase (สถิติซื้อคอร์สซ้ำ): patients holding ≥2 courses.
-  const { data: cData } = await supabase.from("courses").select("patient_id").limit(20000);
+  const { data: cData } = await fetchAll((from, to) =>
+    supabase.from("courses").select("patient_id").order("id").range(from, to),
+  );
   const courseRows = rows<{ patient_id: string | null }>(cData);
   const perPatient = new Map<string, number>();
   for (const c of courseRows) {
@@ -2079,15 +2194,18 @@ export async function getPatientStats(): Promise<PatientStatsData> {
 /**
  * Raw (date, recipient) pairs from the schedule, so the patients-page chart can
  * bucket "จำนวนผู้รับบริการ" by day / month / year on the client (distinct
- * recipients served per period). Bounded for a small clinic.
+ * recipients served per period). Paged past the 1,000-row cap.
  */
 export async function getRecipientTimeSeries(): Promise<{ dateISO: string; patientId: string }[]> {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("schedule_sessions")
-    .select("scheduled_date, patient_id")
-    .order("scheduled_date", { ascending: true })
-    .limit(8000);
+  const { data } = await fetchAll((from, to) =>
+    supabase
+      .from("schedule_sessions")
+      .select("scheduled_date, patient_id")
+      .order("scheduled_date", { ascending: true })
+      .order("id")
+      .range(from, to),
+  );
   return rows<{ scheduled_date: string; patient_id: string | null }>(data)
     .filter((r) => !!r.patient_id)
     .map((r) => ({ dateISO: r.scheduled_date, patientId: r.patient_id as string }));

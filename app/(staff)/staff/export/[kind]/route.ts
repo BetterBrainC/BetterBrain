@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import ExcelJS from "exceljs";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { formatThaiDateTime, formatThaiDate } from "@/lib/date/buddhist";
 import { SESSION_STATUS_LABEL } from "@/lib/i18n/th";
 import { writeAudit } from "@/lib/audit/log";
@@ -34,14 +35,19 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ kind: strin
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";
 
-  let q = supabase
-    .from("schedule_sessions")
-    .select("scheduled_date, status, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name), check_ins(kind, client_event_at, within_geofence, is_late, is_early, distance_m)")
-    .order("scheduled_date");
-  if (from) q = q.gte("scheduled_date", from);
-  if (to) q = q.lte("scheduled_date", to);
-  const { data } = await q;
-  const rows = (Array.isArray(data) ? data : []) as unknown as Row[];
+  // Paged: an export over a long range passes 1,000 rows, and one select is
+  // silently cut there.
+  const { data, error } = await fetchAll<Row>((start, end) => {
+    let q = supabase
+      .from("schedule_sessions")
+      .select("scheduled_date, status, patients(full_name), employee:profiles!schedule_sessions_employee_id_fkey(full_name), check_ins(kind, client_event_at, within_geofence, is_late, is_early, distance_m)");
+    if (from) q = q.gte("scheduled_date", from);
+    if (to) q = q.lte("scheduled_date", to);
+    return q.order("scheduled_date").order("scheduled_start").order("id").range(start, end);
+  });
+  // A half-read export looks complete in Excel, so fail loudly instead.
+  if (error) return new Response("ส่งออกข้อมูลไม่สำเร็จ กรุณาลองใหม่", { status: 500 });
+  const rows = data;
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "TPM";
